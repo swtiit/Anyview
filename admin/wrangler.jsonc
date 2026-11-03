@@ -1,0 +1,14 @@
+// Treo app: https://chia-se.coloring-worker.workers.dev
+// Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (from Google Cloud), SESSION_SECRET (random),
+// OWNER_EMAILS (comma separated, kept out of the repo)
+{
+  "name": "chia-se",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"], "not_found_handling": "single-page-application" },
+  "r2_buckets": [{ "binding": "PAGES", "bucket_name": "treo-pages" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "treo-db", "database_id": "eb216c7a-69c7-4fd9-aef1-7ee79e5d58a1", "migrations_dir": "migrations" }],
+  "vars": { "VIEW_ORIGIN": "https://xem.coloring-worker.workers.dev" }
+}
