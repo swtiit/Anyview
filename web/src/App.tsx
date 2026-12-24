@@ -3,9 +3,12 @@ import { Navigate, Route, Routes } from "react-router";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/me";
 import SignIn from "@/pages/SignIn";
-import MyPages from "@/pages/MyPages";
 
-// The admin area (and its chart library) only downloads for the owner, when opened.
+// Each area downloads on its own: the sign-in screen stays light, and only the owner ever gets the admin area with its charts.
+const pages = () => import("@/pages/MyPages");
+if (/^\/(trang\/|$)/.test(location.pathname)) pages(); // without waiting to hear who is signed in
+const MyPages = lazy(pages);
+const Connect = lazy(() => import("@/pages/Connect"));
 const AdminLayout = lazy(() => import("@/pages/admin/AdminLayout"));
 const Overview = lazy(() => import("@/pages/admin/Overview"));
 const AdminPages = lazy(() => import("@/pages/admin/AdminPages"));
@@ -24,7 +27,8 @@ export default function App() {
   return (
     <Suspense fallback={<Loading />}>
     <Routes>
-      <Route path="/" element={<MyPages me={me.data} />} />
+      <Route element={<MyPages me={me.data} />}><Route index element={null} /><Route path="trang/:id" element={null} /></Route>
+      <Route path="ket-noi" element={<Connect me={me.data} />} />
       {owner && (
         <Route path="/quan-tri" element={<AdminLayout me={me.data} />}>
           <Route index element={<Overview />} />

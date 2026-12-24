@@ -1,10 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Treo tokens, mapped onto shadcn/ui's variable names so every component picks them up.
+/* Anyview tokens, mapped onto shadcn/ui's variable names so every component picks them up.
    Paper and ink, one moss green for the primary action and "live", amber for attention, red only for errors and deletion.
    Be Vietnam Pro: full Vietnamese diacritics at small sizes. JetBrains Mono: links are read character by character. */
 :root {
@@ -38,6 +37,7 @@
   --frame: #ffffff;
 }
 .dark {
+  color-scheme: dark; /* native controls: date picker icon, scrollbars */
   --background: #151513;
   --foreground: #ecebe6;
   --card: #1d1d1a;

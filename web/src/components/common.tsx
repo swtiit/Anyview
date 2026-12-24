@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Ban, Clock, FileCode2, Lock, RotateCw, TriangleAlert } from "lucide-react";
+import { AlertCircle, Ban, Clock, Copy, FileCode2, Lock, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageSource } from "@/lib/api";
+import { kindOf } from "@/lib/convert";
 import { fullDate, isExpired, left, shortDate } from "@/lib/format";
+import type { Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function EmptyState({ icon: Icon, title, children, action }: { icon?: React.ElementType; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
@@ -68,21 +70,41 @@ export function StatusBadges({ s, compact = false }: { s: Status; compact?: bool
   return out.length ? <span className="flex flex-wrap items-center gap-1">{out}</span> : null;
 }
 
-// The real page, scaled down, scripts off. Loads only when scrolled into view.
-const sources = new Map<string, Promise<string>>();
-export function cachedSource(id: string, version = 1) {
-  const key = `${id}@${version}`;
-  if (!sources.has(key)) sources.set(key, pageSource(id).catch((e) => { sources.delete(key); throw e; }));
-  return sources.get(key)!;
+// Page sources already fetched, last used at the end. The longest unused go once all of them pass this many characters.
+const HELD_MAX = 48 * 1024 * 1024;
+const sources = new Map<string, { text: Promise<string>; length: number }>();
+function hold(key: string, text: Promise<string>) {
+  const entry = { text, length: 0 };
+  sources.set(key, entry);
+  text.then((s) => {
+    entry.length = s.length;
+    let sum = 0;
+    for (const [k, e] of [...sources].reverse()) if ((sum += e.length) > HELD_MAX) sources.delete(k);
+  }, () => sources.delete(key));
+  return text;
 }
-export function primeSource(id: string, version: number, html: string) { sources.set(`${id}@${version}`, Promise.resolve(html)); }
+// A version number always stands for the same file, whether that is the one in use or (`old`) one kept from before.
+export function cachedSource(id: string, version: number, old = false) {
+  const key = `${id}@${version}`, had = sources.get(key);
+  if (!had) return hold(key, pageSource(id, version, old));
+  sources.delete(key);
+  sources.set(key, had);
+  return had.text;
+}
+export function primeSource(id: string, version: number, html: string) { hold(`${id}@${version}`, Promise.resolve(html)); }
 
-export function Thumb({ id, version, className }: { id: string; version: number; className?: string }) {
+// The real page, scaled down, scripts off. Loads only when scrolled into view.
+// Past this size a thumbnail costs more to download and lay out than it is worth in a list.
+const THUMB_MAX = 1024 * 1024;
+const NEEDS_SCRIPT = new Set(["react", "table", "json", "code"]); // these draw themselves, so without scripts they are blank
+export function Thumb({ page: { id, version, size: bytes, file }, className }: { page: Page; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [html, setHtml] = useState<string | null>(null);
+  const label = NEEDS_SCRIPT.has(kindOf(file) ?? "") ? file.split(".").pop()!.toUpperCase() : "";
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    setHtml(null);
+    if (!el || bytes > THUMB_MAX || label) return;
     const io = new IntersectionObserver(([en]) => {
       if (!en.isIntersecting) return;
       io.disconnect();
@@ -90,11 +112,11 @@ export function Thumb({ id, version, className }: { id: string; version: number;
     }, { rootMargin: "160px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [id, version]);
+  }, [id, version, bytes, label]);
   return (
     <span ref={ref} aria-hidden="true" className={cn("relative grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded border bg-frame text-muted-foreground/50", className)}>
-      {html === null
-        ? <FileCode2 className="size-4" />
+      {label ? <span className="font-mono text-[11px] text-muted-foreground">{label}</span>
+        : html === null ? <FileCode2 className="size-4" />
         : <iframe sandbox="" tabIndex={-1} srcDoc={html} title="" className="pointer-events-none absolute top-0 left-0 h-[880px] w-[1280px] origin-top-left scale-[.05] border-0 bg-white" />}
     </span>
   );
@@ -102,5 +124,14 @@ export function Thumb({ id, version, className }: { id: string; version: number;
 
 export async function copyText(text: string, done = "Đã sao chép link.") {
   try { await navigator.clipboard.writeText(text); toast.success(done); }
-  catch { toast.error("Trình duyệt chặn sao chép. Bôi đen link rồi nhấn Ctrl/⌘ + C."); }
+  catch { toast.error("Trình duyệt chặn sao chép. Bôi đen rồi nhấn Ctrl/⌘ + C."); }
+}
+
+export function CodeBlock({ text, copied = "Đã sao chép.", className }: { text: string; copied?: string; className?: string }) {
+  return (
+    <div className={cn("relative rounded-md border bg-card", className)}>
+      <pre tabIndex={0} className="overflow-x-auto p-3 pr-28 font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{text}</pre>
+      <Button type="button" variant="outline" size="xs" className="absolute top-2 right-2" onClick={() => copyText(text, copied)}><Copy />Sao chép</Button>
+    </div>
+  );
 }

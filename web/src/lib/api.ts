@@ -20,9 +20,13 @@ export async function api<T = unknown>(path: string, opts: { method?: string; js
   return data as T;
 }
 
-export async function pageSource(id: string): Promise<string> {
-  const res = await fetch(`/api/pages/${id}/html`, { credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(res.status === 401 ? "Phiên đăng nhập đã hết." : "Chưa tải được nội dung trang.", res.status);
+// One version of a page: the one in use, or (`old`) one kept from before. When the page has meanwhile been replaced
+// somewhere else, STALE goes out so that the list is fetched again.
+export const STALE = "treo:stale";
+export async function pageSource(id: string, version: number, old = false): Promise<string> {
+  const res = await fetch(`/api/pages/${id}/${old ? `versions/${version}/html` : `html?v=${version}`}`, { credentials: "same-origin" });
+  if (res.status === 409) dispatchEvent(new Event(STALE));
+  if (!res.ok) throw new ApiError(res.status === 401 ? "Phiên đăng nhập đã hết." : old && res.status === 404 ? "Bản này không còn được giữ." : "Chưa tải được nội dung trang.", res.status);
   return res.text();
 }
 

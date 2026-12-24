@@ -1,7 +1,8 @@
-// Treo viewer worker: what someone who received a link sees at /<id>.
+// Anyview viewer worker: what someone who received a link sees at /<id>.
 // Secret: VIEW_SECRET (random; signs the cookie that remembers a correct page password for 12 hours, keys IP hashes).
 // Var: APP_ORIGIN (the upload app, where "/" sends people).
-import { PREFIX, ID_RE, PBKDF2_ITER, sha256, safeEqual, makeToken, checkToken, cookie, attempt, clearAttempts, isExpired, securityHeaders, ipHash } from "../../shared/lib.js";
+import { ID_RE, bodyKey, PBKDF2_ITER, sha256, safeEqual, makeToken, checkToken, cookie, attempt, clearAttempts, isExpired, securityHeaders, ipHash } from "../../shared/lib.js";
+import { PRELUDE_VERSION, prelude, preludeOffset } from "../../shared/prelude.js";
 
 const PASS_TTL_MS = 12 * 3600_000;
 const REASONS = {
@@ -13,17 +14,18 @@ const REASONS = {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/_treo/")) return env.ASSETS.fetch(req);
+    if (url.pathname === "/favicon.ico") return Response.redirect(`${url.origin}/_treo/icon.svg`, 302);
     if (url.pathname === "/" && env.APP_ORIGIN) return Response.redirect(env.APP_ORIGIN, 302);
     const m = /^\/([^/]+)(\/mat-khau|\/bao-cao)?\/?$/.exec(url.pathname);
     if (!m || !ID_RE.test(m[1])) return notFound(url);
     const id = m[1];
     try {
-      if (m[2] === "/mat-khau") return req.method === "POST" ? checkPassword(req, env, id) : Response.redirect(`${url.origin}/${id}`, 303);
-      if (m[2] === "/bao-cao") return req.method === "POST" ? submitReport(req, env, url, id) : reportForm(url, id);
-      return await view(req, env, url, id);
+      if (m[2] === "/mat-khau") return req.method === "POST" ? await checkPassword(req, env, url, id) : Response.redirect(`${url.origin}/${id}`, 303);
+      if (m[2] === "/bao-cao") return req.method === "POST" ? await submitReport(req, env, url, id) : reportForm(url, id);
+      return await view(req, env, ctx, url, id);
     } catch (e) {
       console.error(e);
       return screen(500, "Chưa mở được trang", `<div class="ic err">${ICON.alert}</div>
@@ -34,64 +36,103 @@ export default {
   },
 };
 
+// Sent by a page of this host itself, not by another site (or an uploaded page) through its visitors' browsers.
+function fromHere(req, url) {
+  const site = req.headers.get("sec-fetch-site"), origin = req.headers.get("origin");
+  return (!site || site === "same-origin") && (!origin || origin === url.origin);
+}
+
 const pageRow = (env, id) => env.DB.prepare(
   "SELECT p.*, u.banned_at AS owner_banned, u.role AS owner_role FROM pages p JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
 ).bind(id).first();
 
-async function view(req, env, url, id) {
+// Every uploaded page runs in a sandbox with an opaque origin. Without it all pages on this host would share one origin
+// (and one site with whatever else lives on the parent domain): a page could read another page with the visitor's
+// unlock cookie, plant cookies for the parent domain, or act on neighbouring apps. The prelude makes up for what the
+// sandbox takes away (localStorage, cookies). Popups leave the sandbox so ordinary links open normal sites.
+const SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-presentation";
+// Chat apps fetch a link to build its preview card; that is not someone opening it.
+const PREVIEW_BOT = /bot\b|crawler|spider|facebookexternalhit|facebookcatalog|zalo.*(preview|share)|whatsapp\/|slack|telegram|skype|discord|embedly|curl\/|wget\//i;
+
+async function view(req, env, ctx, url, id, again = false) {
   const row = await pageRow(env, id);
   if (!row) return notFound(url);
   if (row.hidden_at || row.owner_banned) return takenDown();
   if (isExpired(row)) return expired(row);
-  const isolate = {};
-  if (row.pass_check) {
+  const dest = req.headers.get("sec-fetch-dest");
+  const locked = !!row.pass_check;
+  if (locked) {
     const ok = env.VIEW_SECRET && (await checkToken(env.VIEW_SECRET, `${id}.${row.pass_salt}`, cookie(req, `t_${id}`)));
     if (!ok) return gate(id, row.pass_salt);
-    // Every page on this host shares one origin, so a script on someone else's page could fetch() this one with the
-    // visitor's unlock cookie. Unlocked content is only sent as a top-level page load, and runs in a sandbox with an
-    // opaque origin, so other pages can neither fetch it, frame it, nor reach into its window.
-    const dest = req.headers.get("sec-fetch-dest");
+    // Unlocked content is only sent as a top-level page load, so no other page can fetch or frame it.
     if (dest && dest !== "document") return new Response("Trang có mật khẩu chỉ mở trực tiếp trong trình duyệt.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", ...securityHeaders } });
-    isolate["content-security-policy"] = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; frame-ancestors 'none'";
   }
-  const obj = await env.PAGES.get(PREFIX + id);
-  if (!obj) return notFound(url);
-  const res = new Response(obj.body, {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": row.pass_check ? "private, no-store" : "no-cache", ...securityHeaders, ...isolate },
-  });
   // Pages from accounts other than the owner's carry a small "report" link, so a recipient of a scam page has somewhere to go.
-  return row.owner_role === "owner" ? res : withReportLink(res, id);
+  const reportHref = row.owner_role === "owner" ? null : `${url.origin}/${id}/bao-cao`;
+  const headers = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": locked ? "private, no-store" : "no-cache",
+    "content-security-policy": locked ? `${SANDBOX}; frame-ancestors 'none'` : SANDBOX,
+    ...securityHeaders,
+  };
+  // A page with a password has no ETag and never answers 304, so a copy cached while it was public is not revived.
+  if (!locked) headers.etag = `W/"${row.version}-${bodyKey(row).slice(-8)}-${PRELUDE_VERSION}${reportHref ? "r" : ""}"`;
+  const fresh = !locked && req.headers.get("if-none-match") === headers.etag;
+  const obj = fresh ? null : await env.PAGES.get(bodyKey(row));
+  // The file was replaced between reading the row and reading the file: read both again, once.
+  if (!fresh && !obj) return again ? notFound(url) : view(req, env, ctx, url, id, true);
+
+  if (req.method === "GET" && (!dest || dest === "document" || dest === "iframe") && !PREVIEW_BOT.test((req.headers.get("user-agent") || "").slice(0, 512))) {
+    // Never touches version or updated_at: a file replacement in progress depends on them. Counting must not fail a view.
+    // Our own server collects views and writes them together (server/index.js); on Workers each one is a write.
+    if (env.countView) env.countView(id);
+    else ctx.waitUntil(env.DB.prepare("UPDATE pages SET views = views + 1, last_view_at = ? WHERE id = ?").bind(Date.now(), id).run().catch((e) => console.error("count", e)));
+  }
+  return fresh ? new Response(null, { status: 304, headers }) : new Response(insertPrelude(obj.body, prelude(reportHref)), { headers });
 }
 
-function withReportLink(res, id) {
-  // Small, translucent, and closable with ×, so it never sits on top of the page's own content for long.
-  // `all:initial` keeps the page's CSS from restyling it; inline styles because the page's stylesheet isn't ours.
-  const base = "all:initial;box-sizing:border-box;font:500 11px/1 system-ui,sans-serif;color:#57544c;cursor:pointer;";
-  const link = `<div data-treo-report style="all:initial;position:fixed;right:6px;bottom:6px;z-index:2147483647;display:flex;align-items:center;` +
-    `background:rgba(246,245,241,.88);border:1px solid #bdb9ad;border-radius:12px;opacity:.8">` +
-    `<a href="/${id}/bao-cao" rel="nofollow" style="${base}display:flex;align-items:center;gap:4px;padding:4px 4px 4px 8px">` +
-    `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="all:initial;width:12px;height:12px">${FLAG}</svg>Báo vi phạm</a>` +
-    `<button type="button" aria-label="Ẩn nút báo vi phạm" onclick="this.parentNode.remove()" style="${base}padding:4px 8px 4px 4px;font-size:13px">×</button></div>`;
-  let placed = false;
-  return new HTMLRewriter()
-    .on("body", { element(el) { placed = true; el.append(link, { html: true }); } })
-    .onDocument({ end(end) { if (!placed) end.append(link, { html: true }); } })
-    .transform(res);
+// Streams the page through, adding the script after its doctype. Only the first 16 KB are held to find that spot.
+const HEAD_BYTES = 16384;
+function insertPrelude(body, script) {
+  let head = new Uint8Array(0), done = false;
+  const place = (ctl) => {
+    done = true;
+    const text = new TextDecoder("latin1").decode(head); // one character per byte, so the offset is a byte offset
+    const at = preludeOffset(text);
+    ctl.enqueue(head.subarray(0, at));
+    ctl.enqueue(new TextEncoder().encode(script));
+    ctl.enqueue(head.subarray(at));
+  };
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, ctl) {
+      if (done) return ctl.enqueue(chunk);
+      const next = new Uint8Array(head.length + chunk.length);
+      next.set(head); next.set(chunk, head.length);
+      head = next;
+      if (head.length >= HEAD_BYTES) place(ctl);
+    },
+    flush(ctl) { if (!done) place(ctl); },
+  }));
 }
 
-async function checkPassword(req, env, id) {
+async function checkPassword(req, env, url, id) {
   const reply = (status, data, headers = {}) =>
     new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
+  // A plain form on another site can't send JSON, so nobody else's page can guess with, or use up, a visitor's tries.
+  if (!fromHere(req, url) || !/^application\/json\b/i.test(req.headers.get("content-type") || "")) return reply(403, { error: "Yêu cầu không hợp lệ. Mở lại link rồi thử lại." });
   if (!env.VIEW_SECRET) return reply(503, { error: "Trang chưa cài xong phần mật khẩu. Báo người gửi link." });
   const row = await pageRow(env, id);
   if (!row || !row.pass_check || row.hidden_at || row.owner_banned) return reply(404, { error: "Trang không còn ở đây." });
   if (isExpired(row)) return reply(410, { error: "Link đã hết hạn." });
 
-  // Every try counts, before the password is checked: 5 per visitor per 5 minutes, 50 per page per hour from everyone.
-  const ipKey = `gate:${id}:${await ipHash(req, env.VIEW_SECRET)}`;
+  // Every try counts, before the password is checked: 5 per visitor per 5 minutes and 20 per day, 200 per page per hour from
+  // everyone. The daily limit is what keeps one visitor from using up the page's 200 and locking everybody else out.
+  const who = await ipHash(req, env.VIEW_SECRET), ipKey = `gate:${id}:${who}`, dayKey = `gate-day:${id}:${who}`;
   const mine = await attempt(env.DB, ipKey, 5, 5 * 60_000);
   if (mine.left < 0) return reply(429, { error: `Thử quá 5 lần. Đợi ${Math.ceil(mine.retryMs / 60_000)} phút rồi thử lại.` });
-  const all = await attempt(env.DB, `gate:${id}`, 50, 3600_000);
+  const today = await attempt(env.DB, dayKey, 20, 86400_000);
+  if (today.left < 0) return reply(429, { error: "Bạn đã thử sai quá nhiều lần hôm nay. Hỏi lại mật khẩu người gửi link rồi thử vào ngày mai." });
+  const all = await attempt(env.DB, `gate:${id}`, 200, 3600_000);
   if (all.left < 0) return reply(429, { error: "Trang này đang bị thử mật khẩu quá nhiều. Thử lại sau ít phút, hoặc hỏi người gửi link." });
   let proof;
   try { proof = String((await req.json()).proof || ""); } catch { return reply(400, { error: "Yêu cầu không hợp lệ." }); }
@@ -102,6 +143,7 @@ async function checkPassword(req, env, id) {
     });
   }
   await clearAttempts(env.DB, ipKey);
+  await clearAttempts(env.DB, dayKey);
   const token = await makeToken(env.VIEW_SECRET, `${id}.${row.pass_salt}`, PASS_TTL_MS);
   return reply(200, { ok: true }, { "set-cookie": `t_${id}=${token}; Path=/${id}; Max-Age=${PASS_TTL_MS / 1000}; HttpOnly; Secure; SameSite=Lax` });
 }
@@ -112,7 +154,7 @@ function reportForm(url, id, error = "", values = {}) {
     `<label class="check"><input type="radio" name="reason" value="${k}" ${values.reason === k ? "checked" : ""} required>${esc(label)}</label>`).join("");
   return screen(error ? 400 : 200, "Báo trang vi phạm", `
     <h1>Báo trang vi phạm</h1>
-    <p class="lead">Trang <span class="addr">${esc(url.host)}/${esc(id)}</span>. Người quản lý Treo sẽ xem và gỡ trang nếu đúng là vi phạm. Không cần để lại tên hay email.</p>
+    <p class="lead">Trang <span class="addr">${esc(url.host)}/${esc(id)}</span>. Người quản lý Anyview sẽ xem và gỡ trang nếu đúng là vi phạm. Không cần để lại tên hay email.</p>
     <form class="solo-form" method="post" action="/${esc(id)}/bao-cao">
       <fieldset class="field" style="border:0;padding:0;margin:0">
         <legend style="font-size:13px;font-weight:500;color:var(--ink-2);margin-bottom:8px">Trang này có vấn đề gì?</legend>
@@ -129,9 +171,7 @@ function reportForm(url, id, error = "", values = {}) {
 }
 
 async function submitReport(req, env, url, id) {
-  // Only the form on this page may file a report; another site can't make its visitors' browsers do it.
-  const site = req.headers.get("sec-fetch-site");
-  if ((site && site !== "same-origin") || (req.headers.get("origin") && req.headers.get("origin") !== url.origin)) {
+  if (!fromHere(req, url)) {
     return new Response("Yêu cầu không hợp lệ.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const form = await req.formData().catch(() => null);
@@ -140,7 +180,7 @@ async function submitReport(req, env, url, id) {
   if (!REASONS[reason]) return reportForm(url, id, "Chọn một lý do rồi gửi lại.", { reason, note });
   const page = await env.DB.prepare("SELECT 1 FROM pages WHERE id = ?").bind(id).first();
   if (!page) return notFound(url);
-  const ip = await ipHash(req, env.VIEW_SECRET || "treo");
+  const ip = await ipHash(req, env.VIEW_SECRET || "local");
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?").bind(ip, Date.now() - 3600_000).first();
   if (recent.n >= 10) return reportForm(url, id, "Bạn đã gửi nhiều báo cáo trong một giờ. Thử lại sau.", { reason, note });
   // One open report per page per reporter (unique index): sending again from the same connection is a no-op.
@@ -148,14 +188,13 @@ async function submitReport(req, env, url, id) {
     .bind(id, reason, note || null, ip, Date.now()).run();
   return screen(200, "Đã gửi báo cáo", `<div class="ic">${ICON.check}</div>
     <h1>Cảm ơn bạn đã báo</h1>
-    <p>Người quản lý Treo sẽ xem trang này. Nếu đúng là vi phạm, trang sẽ bị gỡ và link ngừng hoạt động.</p>
+    <p>Người quản lý Anyview sẽ xem trang này. Nếu đúng là vi phạm, trang sẽ bị gỡ và link ngừng hoạt động.</p>
     <p>Nếu trang đã hỏi mật khẩu, số thẻ hay mã OTP của bạn, hãy đổi mật khẩu đó và báo ngân hàng ngay.</p>`);
 }
 
 /* ---------- screens ---------- */
 // Icons: Lucide 1.66.0 (ISC licence, https://lucide.dev).
 const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const FLAG = '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>';
 const ICON = {
   search: svg('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),
   clock: svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
@@ -168,8 +207,8 @@ const ICON = {
 function screen(status, title, inner, extraHead = "") {
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(title)} – Treo</title><link rel="stylesheet" href="/_treo/theme.css"><link rel="stylesheet" href="/_treo/screens.css">${extraHead}</head>
-<body><main class="solo"><div class="solo-box"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>Treo</div>${inner}</div></main></body></html>`;
+<title>${esc(title)} – Anyview</title><link rel="icon" href="/_treo/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/_treo/theme.css"><link rel="stylesheet" href="/_treo/screens.css">${extraHead}</head>
+<body><main class="solo"><div class="solo-box"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>Anyview</div>${inner}</div></main></body></html>`;
   return new Response(html, {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "frame-ancestors 'none'", ...securityHeaders },
@@ -188,7 +227,7 @@ function notFound(url) {
 function takenDown() {
   return screen(451, "Trang đã bị gỡ", `<div class="ic err">${ICON.ban}</div>
     <h1>Trang này đã bị gỡ</h1>
-    <p>Trang vi phạm quy định sử dụng của Treo nên đã bị gỡ xuống.</p>
+    <p>Trang vi phạm quy định sử dụng của Anyview nên đã bị gỡ xuống.</p>
     <p>Nếu trang từng hỏi mật khẩu, số thẻ hay mã OTP của bạn, hãy đổi mật khẩu đó và báo ngân hàng ngay.</p>`);
 }
 

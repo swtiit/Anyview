@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle, Ban, ChevronLeft, Copy, Download, ExternalLink, Eye, Info, Link2, Lock, LockOpen, Monitor, MoreHorizontal,
-  Pencil, RefreshCw, RotateCw, Share2, Smartphone, Trash2, TriangleAlert,
+  AlertCircle, Ban, ChevronLeft, CodeXml, Copy, Download, ExternalLink, Eye, FileDown, History, Info, Link2, Lock, LockOpen, Monitor, MoreHorizontal,
+  Pencil, RefreshCw, RotateCw, Share2, Smartphone, Trash2, TriangleAlert, Undo2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -13,32 +14,44 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cachedSource, copyText, StatusBadges } from "@/components/common";
-import { fullDate, isExpired, left, size } from "@/lib/format";
-import type { Page } from "@/lib/types";
+import { cachedSource, CodeBlock, copyText, StatusBadges } from "@/components/common";
+import { useConfirm } from "@/components/confirm";
+import { Qr } from "@/components/Qr";
+import { api } from "@/lib/api";
+import { kindOf } from "@/lib/convert";
+import { previewDoc } from "@/lib/preview";
+import { ago, fullDate, isExpired, left, num, size } from "@/lib/format";
+import type { Page, Version } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type DetailActions = {
   rename: (name: string) => Promise<boolean>;
   remove: () => void;
   replace: () => void;
-  download: () => void;
+  restore: (version: number) => Promise<boolean>;
+  editSource: () => void;
+  /** The page as .html, or (`original`) the Markdown, table… it was made from. */
+  download: (original?: boolean) => void;
   setPassword: () => void;
   clearPassword: () => void;
-  setExpiry: (days: number) => void;
+  setExpiry: (at: number | null) => void;
   back: () => void;
 };
 type Tab = "preview" | "share" | "info";
 const LOCKED = "Trang đã bị gỡ nên không sửa hay xoá được";
+const hasOriginal = (p: Page) => !["html", "image", undefined].includes(kindOf(p.file) ?? undefined);
+const ending = (file: string) => `.${file.split(".").pop()}`;
 
-export function PageDetail({ page, link, actions, dropActive, replacing }: {
-  page: Page; link: string; actions: DetailActions; dropActive: boolean; replacing: { name: string; progress: number } | null;
+export function PageDetail({ page, link, actions, replacing }: {
+  page: Page; link: string; actions: DetailActions; replacing: { name: string; progress: number } | null;
 }) {
   const [tab, setTab] = useState<Tab>("preview");
   const [device, setDevice] = useState<"desk" | "phone">(() => (localStorage.getItem("treo.device") as "phone") || "desk");
   const [renaming, setRenaming] = useState(false);
+  const [old, setOld] = useState<Version | null>(null); // an earlier version being looked at
   const locked = !!page.hidden; // the server refuses changes to a taken-down page; the buttons say so up front
   useEffect(() => { setTab("preview"); setRenaming(false); }, [page.id]);
+  useEffect(() => { setOld(null); }, [page.id, page.version]);
   useEffect(() => { try { localStorage.setItem("treo.device", device); } catch { /* private mode */ } }, [device]);
 
   return (
@@ -64,8 +77,10 @@ export function PageDetail({ page, link, actions, dropActive, replacing }: {
                   <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="Thao tác khác"><MoreHorizontal /></Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem disabled={locked} onSelect={() => setRenaming(true)}><Pencil />Đổi tên</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={actions.download}><Download />Tải file về máy</DropdownMenuItem>
-                    <DropdownMenuItem asChild><a href={link} target="_blank" rel="noopener noreferrer"><ExternalLink />Mở như người nhận</a></DropdownMenuItem>
+                    <DropdownMenuItem disabled={locked} onSelect={actions.editSource}><CodeXml />Sửa nội dung</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => actions.download()}><Download />Tải trang về máy (.html)</DropdownMenuItem>
+                    {hasOriginal(page) && <DropdownMenuItem onSelect={() => actions.download(true)}><FileDown />Tải file gốc ({ending(page.file)})</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => setTab("info")}><History />Các bản trước</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -100,19 +115,16 @@ export function PageDetail({ page, link, actions, dropActive, replacing }: {
         </Tabs>
       </div>
 
-      <Notice page={page} goto={setTab} />
+      {old && tab === "preview"
+        ? <OldNotice old={old} locked={locked} onRestore={() => actions.restore(old.version)} onClose={() => setOld(null)} />
+        : <Notice page={page} goto={setTab} />}
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {tab === "preview" && <Preview page={page} device={device} />}
-        {tab === "share" && <ShareTab page={page} actions={actions} />}
-        {tab === "info" && <InfoTab page={page} link={link} actions={actions} />}
+        {tab === "preview" && <Preview page={page} old={old} device={device} />}
+        {tab === "share" && <ShareTab page={page} link={link} actions={actions} />}
+        {tab === "info" && <InfoTab page={page} link={link} actions={actions} onView={(v) => { setOld(v); setTab("preview"); }} />}
       </div>
 
-      {dropActive && (
-        <div className="pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-ok-soft/95 text-center">
-          <div><RefreshCw className="mx-auto mb-2 size-7 text-primary" /><p className="text-base font-semibold">Thả để thay nội dung trang này</p><p className="text-sm text-muted-foreground">Link, mật khẩu và hạn dùng giữ nguyên</p></div>
-        </div>
-      )}
       {replacing && (
         <div role="status" className="absolute top-4 left-1/2 z-20 w-[min(360px,calc(100%-32px))] -translate-x-1/2 rounded-lg border bg-popover p-3 text-[13px] shadow-md">
           Đang thay bằng {replacing.name} · {Math.round(replacing.progress * 100)}%
@@ -152,8 +164,24 @@ function Notice({ page, goto }: { page: Page; goto: (t: Tab) => void }) {
   );
 }
 
-function Preview({ page, device }: { page: Page; device: "desk" | "phone" }) {
-  const q = useQuery({ queryKey: ["src", page.id, page.version], queryFn: () => cachedSource(page.id, page.version), staleTime: Infinity });
+function OldNotice({ old, locked, onRestore, onClose }: { old: Version; locked: boolean; onRestore: () => Promise<boolean>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-warn-soft px-4 py-2 text-[13px]">
+      <History className="size-4 shrink-0 text-warn" />
+      <span className="min-w-48 flex-1">Đang xem bản {old.version}, dùng từ {fullDate(old.createdAt)}. Người mở link vẫn thấy bản hiện tại.</span>
+      <span className="flex gap-1.5">
+        <Button size="xs" disabled={locked || busy} title={locked ? LOCKED : undefined} onClick={async () => { setBusy(true); await onRestore(); setBusy(false); }}><Undo2 />Dùng lại bản này</Button>
+        <Button size="xs" variant="outline" onClick={onClose}>Về bản hiện tại</Button>
+      </span>
+    </div>
+  );
+}
+
+function Preview({ page, old, device }: { page: Page; old: Version | null; device: "desk" | "phone" }) {
+  const version = old?.version ?? page.version;
+  const q = useQuery({ queryKey: ["src", page.id, version], queryFn: () => cachedSource(page.id, version, !!old), staleTime: Infinity });
+  const html = useMemo(() => q.data && previewDoc(q.data), [q.data]);
   return (
     <div className="flex h-full min-h-[240px] justify-center bg-muted p-0 md:p-3">
       {q.isPending ? (
@@ -161,13 +189,13 @@ function Preview({ page, device }: { page: Page; device: "desk" | "phone" }) {
       ) : q.isError ? (
         <div role="alert" className="m-auto max-w-sm text-center">
           <p className="font-semibold">Chưa tải được phần xem trước</p>
-          <p className="mt-1 text-sm text-muted-foreground">Trang vẫn còn, link vẫn mở được.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{old ? q.error.message : "Trang vẫn còn, link vẫn mở được."}</p>
           <Button variant="outline" className="mt-3" onClick={() => q.refetch()}><RotateCw />Thử lại</Button>
         </div>
       ) : (
         <div className={cn("h-full w-full overflow-hidden bg-frame md:rounded md:border md:shadow-sm", device === "phone" && "md:h-[min(100%,844px)] md:w-[390px]")}>
           {/* sandboxed without allow-same-origin: the page cannot reach this app */}
-          <iframe title={`Xem trước ${page.name}`} sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerPolicy="no-referrer" srcDoc={q.data} className="block size-full border-0 bg-white" />
+          <iframe title={`Xem trước ${page.name}`} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads" referrerPolicy="no-referrer" srcDoc={html} className="block size-full border-0 bg-white" />
         </div>
       )}
     </div>
@@ -184,11 +212,23 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   );
 }
 
-function ShareTab({ page, actions }: { page: Page; actions: DetailActions }) {
+// datetime-local wants local time without a zone.
+const localInput = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+function ShareTab({ page, link, actions }: { page: Page; link: string; actions: DetailActions }) {
   const expired = isExpired(page.expiresAt);
+  const [custom, setCustom] = useState("");
+  const [bad, setBad] = useState("");
+  useEffect(() => { setCustom(page.expiresAt && !isExpired(page.expiresAt) ? localInput(page.expiresAt) : ""); setBad(""); }, [page.id, page.expiresAt]);
+  const saveCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = new Date(custom).getTime();
+    if (!(t > Date.now())) return setBad("Chọn một thời điểm sau bây giờ.");
+    actions.setExpiry(t);
+  };
   return (
     <div className="max-w-2xl px-5 pb-10">
-      <Section title="Mật khẩu" desc="Có mật khẩu thì người nhận phải nhập đúng mới xem được. Nhập đúng một lần, 12 giờ sau mới phải nhập lại. Trang có mật khẩu chạy ở chế độ cách ly: script vẫn chạy, nhưng trang không dùng được localStorage, cookie hay nhúng vào trang khác.">
+      <Section title="Mật khẩu" desc="Có mật khẩu thì người nhận phải nhập đúng mới xem được. Nhập đúng một lần, 12 giờ sau mới phải nhập lại. Trang có mật khẩu không nhúng được vào trang khác.">
         <div className="flex flex-wrap items-center gap-3 rounded-md border bg-card p-3">
           {page.hasPass ? <Lock className="size-4 text-primary" /> : <LockOpen className="size-4 text-muted-foreground" />}
           <div className="min-w-48 flex-1 text-sm">
@@ -201,30 +241,47 @@ function ShareTab({ page, actions }: { page: Page; actions: DetailActions }) {
         </div>
       </Section>
       <Section title="Hạn dùng" desc="Hết hạn thì link ngừng hoạt động, trang vẫn còn ở đây để bạn gia hạn.">
-        <RadioGroup disabled={!!page.hidden} value={page.expiresAt ? "" : "0"} onValueChange={(v) => actions.setExpiry(Number(v))} className="flex flex-wrap gap-2" aria-label="Hạn dùng của link">
+        <RadioGroup disabled={!!page.hidden} value={page.expiresAt ? "" : "0"} onValueChange={(v) => actions.setExpiry(Number(v) ? Date.now() + Number(v) * 86400_000 : null)} className="flex flex-wrap gap-2" aria-label="Hạn dùng của link">
           {[[0, "Không hết hạn"], [1, "Hết hạn sau 1 ngày"], [7, "Hết hạn sau 7 ngày"], [30, "Hết hạn sau 30 ngày"]].map(([d, label]) => (
             <Label key={d} htmlFor={`exp-${d}`} className="flex cursor-pointer items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-[13px] font-normal has-[[data-state=checked]]:border-foreground has-[[data-state=checked]]:font-semibold">
               <RadioGroupItem id={`exp-${d}`} value={String(d)} />{label}
             </Label>
           ))}
         </RadioGroup>
+        <form onSubmit={saveCustom} className="mt-3 flex flex-wrap items-center gap-2">
+          <Label htmlFor="exp-at" className="text-[13px] font-normal text-muted-foreground">Hoặc đến đúng lúc</Label>
+          <Input id="exp-at" type="datetime-local" value={custom} min={localInput(Date.now())} disabled={!!page.hidden} aria-invalid={!!bad} aria-describedby="exp-err"
+            onChange={(e) => { setCustom(e.target.value); setBad(""); }} className="h-8 w-auto text-[13px]" />
+          <Button variant="outline" size="sm" disabled={!!page.hidden || !custom || (!!page.expiresAt && custom === localInput(page.expiresAt))}>Đặt hạn</Button>
+          {bad && <p id="exp-err" role="alert" className="text-[13px] text-destructive">{bad}</p>}
+        </form>
         {page.expiresAt && (
           <p className={cn("mt-3 text-[13px]", expired ? "text-destructive" : "text-muted-foreground")}>
             {expired ? `Đã hết hạn lúc ${fullDate(page.expiresAt)}. Chọn hạn mới để mở lại link.` : `Hết hạn ${fullDate(page.expiresAt)} (${left(page.expiresAt)}). Chọn lại để tính từ bây giờ.`}
           </p>
         )}
       </Section>
+      <Section title="Mã QR" desc="Quét bằng camera điện thoại để mở link này.">
+        <Qr text={link} />
+      </Section>
+      {!page.hasPass && (
+        <Section title="Nhúng vào website" desc="Dán đoạn mã này vào chỗ cần hiện trang trên website của bạn. Thay file ở đây thì chỗ nhúng cũng đổi theo.">
+          <CodeBlock text={`<iframe src="${link}" title="${page.name.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" width="100%" height="600" style="border:0" loading="lazy"></iframe>`} copied="Đã sao chép mã nhúng." />
+        </Section>
+      )}
     </div>
   );
 }
 
-function InfoTab({ page, link, actions }: { page: Page; link: string; actions: DetailActions }) {
+function InfoTab({ page, link, actions, onView }: { page: Page; link: string; actions: DetailActions; onView: (v: Version) => void }) {
   const rows: [string, React.ReactNode][] = [
     ["File", page.file || "–"],
     ["Dung lượng", <span className="tabular">{size(page.size)}</span>],
+    ["Lượt mở link", page.views ? `${num(page.views)}${page.lastViewAt ? ` · gần nhất ${ago(page.lastViewAt)}` : ""} (tính cả lượt bạn tự mở)` : "Chưa có ai mở"],
     ["Tải lên", fullDate(page.createdAt)],
-    ...(page.updatedAt ? [["Thay file gần nhất", `${fullDate(page.updatedAt)} · bản thứ ${page.version}`] as [string, string]] : []),
-    ["Bảng mã gốc", `${page.charset}${page.charsetNote ? ` · ${page.charsetNote}` : ""}`],
+    ...(page.updatedAt ? [["Thay file gần nhất", `${fullDate(page.updatedAt)} · bản ${page.version}`] as [string, string]] : []),
+    ...(page.charsetNote || !/^utf-?8$/i.test(page.charset) ? [["Bảng mã gốc", `${page.charset}${page.charsetNote ? ` · ${page.charsetNote}` : ""}`] as [string, string]] : []),
+    ["Dữ liệu trang tự lưu", "Trang chạy tách biệt với mọi trang khác nên localStorage và cookie chỉ giữ được tới khi tải lại trang."],
     ...(page.hidden ? [["Đã bị gỡ", `${fullDate(page.hidden.at)}${page.hidden.reason ? ` · ${page.hidden.reason}` : ""}`] as [string, string]] : []),
   ];
   return (
@@ -235,19 +292,61 @@ function InfoTab({ page, link, actions }: { page: Page; link: string; actions: D
         </dl>
       </Section>
       {page.missingCount > 0 && (
-        <Section title={`File đi kèm bị thiếu (${page.missingCount})`} desc="Trang gọi các file này theo đường dẫn tương đối, nhưng chỉ file .html được tải lên. Nhúng thẳng nội dung vào file .html (CSS trong thẻ <style>, ảnh dạng base64) hoặc đổi sang link đầy đủ bắt đầu bằng https://, rồi bấm “Thay file”.">
+        <Section title={`File đi kèm bị thiếu (${page.missingCount})`} desc="Trang gọi các file này nhưng chúng không được tải lên cùng. Thả cả thư mục chứa trang vào đây, hoặc bấm “Thay file” rồi chọn file .html cùng các file này: tất cả được gộp vào trang.">
           <ul className="list-disc pl-5 font-mono text-xs leading-6">
             {page.missing.slice(0, 50).map((f) => <li key={f}>{f}</li>)}
             {page.missingCount > 50 && <li className="font-sans">và {page.missingCount - 50} file khác</li>}
           </ul>
         </Section>
       )}
+      <Versions page={page} actions={actions} onView={onView} />
       <Section title="Xoá trang">
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-destructive/60 p-3">
-          <p className="min-w-48 flex-1 text-[13px] text-muted-foreground">Link {link.replace(/^https?:\/\//, "")} ngừng hoạt động ngay, file bị xoá khỏi máy chủ. Không hoàn tác được.</p>
+          <p className="min-w-48 flex-1 text-[13px] text-muted-foreground">Link {link.replace(/^https?:\/\//, "")} ngừng hoạt động ngay, file và các bản trước bị xoá khỏi máy chủ. Không hoàn tác được.</p>
           <Button variant="outline" size="sm" disabled={!!page.hidden} className="border-destructive/60 text-destructive hover:bg-danger-soft hover:text-destructive" onClick={actions.remove}><Trash2 />Xoá trang</Button>
         </div>
       </Section>
     </div>
+  );
+}
+
+function Versions({ page, actions, onView }: { page: Page; actions: DetailActions; onView: (v: Version) => void }) {
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const key = ["versions", page.id, page.version];
+  const q = useQuery({ queryKey: key, enabled: page.version > 1, queryFn: () => api<{ versions: Version[] }>(`pages/${page.id}/versions`).then((r) => r.versions) });
+  const restore = async (v: Version) => { setBusy(true); await actions.restore(v.version); setBusy(false); };
+  const remove = async (v: Version) => {
+    if ((await confirm({ title: `Xoá bản ${v.version}?`, description: "Bản này mất hẳn, không lấy lại được. Trang đang dùng và link không đổi.", confirmLabel: "Xoá bản này", destructive: true })) === false) return;
+    try {
+      await api(`pages/${page.id}/versions/${v.version}`, { method: "DELETE" });
+      qc.setQueryData<Version[]>(key, (old) => old?.filter((x) => x.version !== v.version));
+      toast.success(`Đã xoá bản ${v.version}.`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Xoá không được. Thử lại sau."); q.refetch(); }
+  };
+  return (
+    <Section title="Các bản trước" desc="Mỗi lần thay file hay sửa nội dung, bản đang dùng được cất ở đây. Giữ 5 bản gần nhất, bản đăng bằng khoá API đếm riêng. Người có link không xem được.">
+      {page.version === 1 || (q.isSuccess && !q.data.length) ? <p className="text-sm">Chưa có bản nào.</p>
+        : q.isPending ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
+        : q.isError ? <p role="alert" className="text-sm">{q.error.message} <Button variant="link" className="h-auto p-0" onClick={() => q.refetch()}>Thử lại</Button></p>
+        : (
+          <ul className="divide-y rounded-md border bg-card">
+            {q.data.map((v) => (
+              <li key={v.version} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                <span className="min-w-40 flex-1 text-sm">
+                  <span className="font-medium">Bản {v.version}</span> <span className="break-all text-muted-foreground">{v.file}</span>
+                  <span className="block text-[13px] text-muted-foreground"><span className="tabular">{size(v.size)}</span> · dùng từ {fullDate(v.createdAt)}{v.missingCount ? ` · thiếu ${v.missingCount} file` : ""}</span>
+                </span>
+                <span className="flex gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => onView(v)}><Eye />Xem</Button>
+                  <Button variant="outline" size="sm" disabled={busy || !!page.hidden} title={page.hidden ? LOCKED : undefined} onClick={() => restore(v)}><Undo2 />Dùng lại</Button>
+                  <Button variant="ghost" size="icon-sm" disabled={busy || !!page.hidden} aria-label={`Xoá bản ${v.version}`} className="text-muted-foreground hover:text-destructive" onClick={() => remove(v)}><Trash2 /></Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Section>
   );
 }

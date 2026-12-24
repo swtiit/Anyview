@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quy định sử dụng và quyền riêng tư – Treo</title>
-<link rel="stylesheet" href="theme.css">
+<title>Quy định sử dụng và quyền riêng tư – Anyview</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/theme.css">
 <style>
 /* Plain reading page. Also the privacy-policy link on Google's sign-in consent screen. */
 .doc { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
@@ -21,11 +22,11 @@
 </head>
 <body>
 <main class="doc">
-  <a class="brand" href="/" style="text-decoration:none;color:inherit"><span class="brand-mark" aria-hidden="true"></span>Treo</a>
+  <a class="brand" href="/" style="text-decoration:none;color:inherit"><span class="brand-mark" aria-hidden="true"></span>Anyview</a>
   <h1>Quy định sử dụng và quyền riêng tư</h1>
-  <p class="updated">Cập nhật ngày 2 tháng 11 năm 2026</p>
+  <p class="updated">Cập nhật ngày 25 tháng 12 năm 2026</p>
 
-  <p>Treo cho bạn tải một file HTML lên và nhận một link để gửi người khác xem. Bạn đăng nhập bằng Google để tải trang lên. Người nhận link không cần tài khoản.</p>
+  <p>Anyview cho bạn tải một file (trang HTML, Markdown, bảng CSV, ảnh, mã React) lên và nhận một link để gửi người khác xem. Bạn đăng nhập bằng Google để tải trang lên. Người nhận link không cần tài khoản.</p>
 
   <h2>Không được đăng</h2>
   <ul>
@@ -40,28 +41,33 @@
   <ul>
     <li>Mỗi file tối đa 10 MB, mỗi tài khoản tối đa 100 MB và 200 trang.</li>
     <li>Tối đa 30 lần tải lên mỗi ngày.</li>
-    <li>Treo là dịch vụ miễn phí, chạy trên Cloudflare, không cam kết luôn hoạt động. Hãy giữ bản gốc các file của bạn.</li>
+    <li>Khi bạn thay file, 5 bản trước được giữ lại và không tính vào 100 MB. Bản đăng bằng khoá API được đếm riêng, nên không đẩy mất bản bạn tự tải lên. Bản cũ có thể bị xoá sớm hơn khi máy chủ hết chỗ.</li>
+    <li>Anyview là dịch vụ miễn phí, không cam kết luôn hoạt động. Hãy giữ bản gốc các file của bạn.</li>
   </ul>
 
   <h2>Ai xem được trang của bạn</h2>
   <ul>
     <li>Ai có link đều xem được, trừ khi bạn đặt mật khẩu cho link. Link khó đoán nhưng không bí mật: người nhận có thể gửi tiếp cho người khác.</li>
+    <li>Người có link không xem được các bản trước của trang. Bạn xoá được chúng bất cứ lúc nào, trừ khi trang đã bị gỡ vì vi phạm.</li>
+    <li>Ai cầm khoá API của bạn thì xem, đăng và thay được trang của bạn. Lộ khoá thì thu hồi ngay ở mục “Kết nối AI và API”.</li>
     <li>Trang không hiện trên Google hay công cụ tìm kiếm.</li>
-    <li>Người quản lý Treo có thể mở trang khi xử lý báo cáo vi phạm.</li>
+    <li>Người quản lý Anyview có thể mở trang và các bản trước của nó khi xử lý báo cáo vi phạm.</li>
   </ul>
 
-  <h2>Dữ liệu Treo lưu</h2>
+  <h2>Dữ liệu Anyview lưu</h2>
   <ul>
-    <li><strong>Từ Google:</strong> tên, địa chỉ email, ảnh đại diện. Treo không đọc được mật khẩu Google, danh bạ hay thư của bạn.</li>
+    <li><strong>Từ Google:</strong> tên, địa chỉ email, ảnh đại diện. Anyview không đọc được mật khẩu Google, danh bạ hay thư của bạn.</li>
     <li><strong>Trang bạn tải lên</strong> và thông tin đi kèm: tên file, dung lượng, thời gian, hạn dùng, mật khẩu link (chỉ lưu dạng mã hoá một chiều).</li>
+    <li><strong>Khoá API</strong> (nếu bạn tạo): tên, 4 ký tự cuối, lần dùng gần nhất và bản mã hoá một chiều của khoá.</li>
     <li><strong>Báo cáo vi phạm:</strong> lý do, mô tả và một mã rút gọn từ địa chỉ IP của người báo, để chống báo cáo hàng loạt. Không lưu IP gốc.</li>
+    <li><strong>Số lượt mở</strong> của mỗi link và thời điểm mở gần nhất. Không lưu ai đã mở.</li>
   </ul>
-  <p>Treo không bán hay chia sẻ dữ liệu cho ai, không dùng cookie quảng cáo hay theo dõi. Cookie duy nhất là cookie đăng nhập và cookie ghi nhớ bạn đã nhập đúng mật khẩu một link.</p>
+  <p>Anyview không bán hay chia sẻ dữ liệu cho ai, không dùng cookie quảng cáo hay theo dõi. Cookie duy nhất là cookie đăng nhập và cookie ghi nhớ bạn đã nhập đúng mật khẩu một link.</p>
 
   <h2>Xoá dữ liệu</h2>
-  <p>Xoá một trang là xoá hẳn file khỏi máy chủ; link ngừng hoạt động ngay. Muốn xoá cả tài khoản, hãy xoá hết trang rồi gửi email cho người quản lý Treo tại <a href="mailto:doanhnoi@gmail.com">doanhnoi@gmail.com</a>.</p>
+  <p>Xoá một trang thì link ngừng hoạt động ngay và file cùng các bản trước bị xoá khỏi máy chủ. Bản sao lưu hằng đêm có thể còn giữ file đó tối đa 14 ngày rồi tự xoá. Muốn xoá cả tài khoản, hãy xoá hết trang rồi gửi email cho người quản lý Anyview tại <a href="mailto:doanhnoi@gmail.com">doanhnoi@gmail.com</a>.</p>
 
-  <p style="margin-top:40px"><a href="/">Quay lại Treo</a></p>
+  <p style="margin-top:40px"><a href="/">Quay lại Anyview</a></p>
 </main>
 </body>
 </html>

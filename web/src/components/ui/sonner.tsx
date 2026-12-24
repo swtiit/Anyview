@@ -2,7 +2,7 @@ import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useColorScheme } from "@/lib/theme";
 
-// shadcn's version reads next-themes; Treo follows the system setting, so it reads that instead.
+// shadcn's version reads next-themes; Anyview follows the system setting, so it reads that instead.
 function Toaster(props: ToasterProps) {
   const scheme = useColorScheme();
   return (

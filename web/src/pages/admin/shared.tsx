@@ -9,7 +9,7 @@ import { StatusBadges } from "@/components/common";
 import { useConfirm } from "@/components/confirm";
 import { selectColumn } from "@/components/data-table";
 import { api } from "@/lib/api";
-import { ago, fullDate, size } from "@/lib/format";
+import { ago, fullDate, num, size } from "@/lib/format";
 import type { AdminPage } from "@/lib/types";
 
 export const REASONS: Record<string, string> = {
@@ -22,6 +22,8 @@ export const ACTIONS: Record<string, string> = {
   "go-trang": "Gỡ trang",
   "hien-lai": "Hiện lại trang",
   "xoa-trang": "Xoá trang",
+  "thay-file": "Thay file",
+  "khoi-phuc": "Khôi phục bản trước",
   khoa: "Khoá tài khoản",
   "mo-khoa": "Mở khoá tài khoản",
   "xu-ly-bao-cao": "Bỏ qua báo cáo",
@@ -100,6 +102,7 @@ export function pageColumns(viewOrigin: string, moderate: ReturnType<typeof useP
       ),
     } as ColumnDef<AdminPage, any>]),
     { accessorKey: "size", header: "Dung lượng", cell: ({ getValue }) => <span className="tabular">{size(getValue())}</span>, meta: { className: "text-right" } },
+    { accessorKey: "views", header: "Lượt mở", cell: ({ getValue }) => <span className="tabular">{num(getValue())}</span>, meta: { className: "text-right" } },
     { accessorKey: "created_at", header: "Tải lên", cell: ({ getValue }) => <span title={fullDate(getValue())} className="text-muted-foreground">{ago(getValue())}</span> },
     {
       id: "status",

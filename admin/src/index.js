@@ -1,9 +1,10 @@
-// Treo app worker: the upload page (static assets) and the /api/* it calls.
+// The app: the upload page (static assets), the /api/* it calls, and /mcp for AI agents.
 // Anyone can sign up with Google; each person sees and changes only their own pages. OWNER_EMAILS see everything.
 // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, OWNER_EMAILS (comma separated). Vars: VIEW_ORIGIN.
 import {
-  PREFIX, ID_RE, MAX_BYTES, QUOTA_BYTES, LIMITS, newId, sha256, b64, b64url, sign, sameText, cookie, pageOf, securityHeaders, day,
+  ID_RE, MAX_BYTES, QUOTA_BYTES, LIMITS, HISTORY, newId, sha256, b64, b64url, sign, sameText, cookie, pageOf, bodyKey, newBodyKey, securityHeaders, day, attempt,
 } from "../../shared/lib.js";
+import { mcp } from "./mcp.js";
 
 // __Host- cookies can only be set by this exact host, without a Domain attribute. Pages on xem.… share our site
 // (workers.dev is the public suffix, coloring-worker.workers.dev the registrable domain), so without the prefix
@@ -25,14 +26,15 @@ const setCookie = (name, value, maxAge, sameSite = "Lax") =>
 
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
-    // Writes must come from this page: same origin plus a header a plain form or link cannot send.
-    if (req.method !== "GET" && (req.headers.get("origin") !== url.origin || req.headers.get("x-treo") !== "1")) {
+    const url = new URL(req.url), agent = url.pathname === "/mcp";
+    if (!agent && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    // Writes must come from this page: same origin plus a header a plain form or link cannot send. A request with an API
+    // key needs neither, because then the cookie is not looked at: see currentUser().
+    if (!agent && req.method !== "GET" && !req.headers.has("authorization") && (req.headers.get("origin") !== url.origin || req.headers.get("x-treo") !== "1")) {
       return fail(403, "Yêu cầu không hợp lệ.");
     }
     try {
-      return await route(req, env, url);
+      return agent ? await mcp(req, url, () => currentUser(req, env), agentTools(env)) : await route(req, env, url);
     } catch (e) {
       console.error(e);
       return fail(500, "Máy chủ gặp lỗi. Thử lại sau ít phút.");
@@ -51,26 +53,44 @@ async function route(req, env, url) {
   if (!user) return fail(401, "Bạn chưa đăng nhập, hoặc phiên đăng nhập đã hết.");
   if (user.banned_at) return fail(403, `Tài khoản đã bị khoá${user.ban_reason ? `: ${user.ban_reason}` : ""}.`, { banned: true });
 
+  // A key is for publishing. Whoever finds one must not get at the account, other keys or the admin area.
+  if (user.viaKey && !/^(GET pages|POST pages|GET pages\/[^/]+\/html|PUT pages\/[^/]+)$/.test(`${req.method} ${path}`)) {
+    return fail(403, "Khoá API chỉ dùng để xem danh sách, đọc, tải lên và thay trang.");
+  }
+
   if (path === "me") return me(env, user);
   if (path === "logout-all" && req.method === "POST") {
     await env.DB.prepare("UPDATE users SET session_ver = session_ver + 1 WHERE id = ?").bind(user.id).run();
     return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION, "", 0) });
   }
-  if (path === "pages" && req.method === "GET") return listMine(env, user);
-  if (path === "pages" && req.method === "POST") return upload(req, env, user);
+  if (path === "pages" && req.method === "GET") return json({ pages: await minePages(env, user) });
+  if (path === "pages" && req.method === "POST") return upload(env, user, incoming(req, url));
   if (path === "pages/xoa" && req.method === "POST") return deleteMine(req, env, user);
+  if (path === "keys" && req.method === "GET") return listKeys(env, user);
+  if (path === "keys" && req.method === "POST") return createKey(req, env, user);
+  const k = /^keys\/([\w-]{16})$/.exec(path);
+  if (k && req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM api_keys WHERE id = ? AND user_id = ?").bind(k[1], user.id).run();
+    return json({ ok: true });
+  }
 
-  const m = /^pages\/([^/]+)(\/html)?$/.exec(path);
+  const m = /^pages\/([^/]+)(?:\/(html|versions|versions\/(\d{1,9})(\/html|\/restore)?))?$/.exec(path);
   if (m) {
-    if (!ID_RE.test(m[1])) return fail(404, "Không có trang này.");
-    const row = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(m[1]).first();
-    // Someone else's page looks exactly like a missing one, so ids can't be probed.
-    if (!row || (row.owner_id !== user.id && user.role !== "owner")) return fail(404, "Không có trang này.");
-    if (m[2] && req.method === "GET") return pageHtml(env, row);
-    // A taken-down page stays as evidence: its owner can't swap, rename or delete it until the owner of Treo decides.
-    if (row.hidden_at && user.role !== "owner" && req.method !== "GET") return fail(403, "Trang đã bị gỡ vì vi phạm nên không sửa hay xoá được. Liên hệ người quản lý Treo nếu bạn cho là nhầm.");
+    const [, id, sub, v, act] = m;
+    const row = await pageFor(env, user, id);
+    if (!row) return fail(404, "Không có trang này.");
+    if (req.method === "GET") {
+      if (sub === "html") return pageHtml(req, env, row);
+      if (sub === "versions") return listVersions(env, row);
+      if (act === "/html") return versionHtml(env, row, Number(v));
+      return fail(405, "Không hỗ trợ thao tác này.");
+    }
+    if (locked(user, row)) return fail(403, LOCKED);
+    if (req.method === "POST" && act === "/restore") return restore(env, user, row, Number(v));
+    if (req.method === "DELETE" && v && !act) return dropVersion(env, row, Number(v));
+    if (sub) return fail(405, "Không hỗ trợ thao tác này.");
     if (req.method === "PATCH") return update(req, env, row, user);
-    if (req.method === "PUT" && !m[2]) return replace(req, env, row, user);
+    if (req.method === "PUT") return replace(env, user, row, incoming(req, url));
     if (req.method === "DELETE") {
       await deletePages(env, [row.id]);
       if (row.owner_id !== user.id) await audit(env, user, "xoa-trang", "page", row.id, row.name);
@@ -141,7 +161,7 @@ async function googleCallback(req, env, url) {
   return redirect("/", { "set-cookie": [clear, setCookie(SESSION, await sessionToken(env, user), SESSION_DAYS * 86400, "Lax")] });
 }
 
-// Local testing only: `wrangler dev` with DEV_LOGIN=1 in .dev.vars, and only on localhost.
+// Local testing only: needs DEV_LOGIN=1, and only answers on localhost.
 async function devLogin(env, url) {
   if (env.DEV_LOGIN !== "1" || url.hostname !== "localhost") return fail(404, "Không có trang này.");
   const email = url.searchParams.get("email") || "nguoi-thu@example.com";
@@ -174,6 +194,8 @@ async function sessionToken(env, user) {
   return `${msg}.${await sign(env.SESSION_SECRET, `session.${msg}`)}`;
 }
 async function currentUser(req, env) {
+  const auth = req.headers.get("authorization");
+  if (auth !== null) return keyUser(env, auth);
   if (!env.SESSION_SECRET) return null;
   const parts = (cookie(req, SESSION) || "").split(".");
   if (parts.length !== 4) return null;
@@ -185,8 +207,47 @@ async function currentUser(req, env) {
   return { ...user, role: isOwnerEmail(env, user.email) ? "owner" : "user" };
 }
 
+/* ---------- API keys, for scripts and AI agents ---------- */
+const MAX_KEYS = 10;
+const keyHash = async (key) => b64(await sha256(key));
+async function keyUser(env, auth) {
+  const key = /^Bearer (av_[\w-]{32})$/i.exec(auth)?.[1];
+  const row = key && await env.DB.prepare("SELECT u.*, k.id AS key_id, k.last_used_at AS key_used_at FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.hash = ?").bind(await keyHash(key)).first();
+  if (!row) return null;
+  const now = Date.now(); // to the minute is enough to spot a forgotten key, and saves a write per request
+  if (!(row.key_used_at > now - 60_000)) await env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(now, row.key_id).run();
+  return { ...row, role: isOwnerEmail(env, row.email) ? "owner" : "user", viaKey: true };
+}
+const keyOf = (k) => ({ id: k.id, name: k.name, hint: k.hint, createdAt: k.created_at, lastUsedAt: k.last_used_at ?? null });
+async function listKeys(env, user) {
+  const { results } = await env.DB.prepare("SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC").bind(user.id).all();
+  return json({ keys: results.map(keyOf), max: MAX_KEYS });
+}
+async function createKey(req, env, user) {
+  const name = clip((await req.json().catch(() => ({}))).name, 60).trim() || "Không tên";
+  const key = `av_${b64url(crypto.getRandomValues(new Uint8Array(24)))}`;
+  // Counted and added in one statement, so clicking twice can't pass the limit.
+  const row = await env.DB.prepare(`INSERT INTO api_keys (id, user_id, name, hash, hint, created_at)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM api_keys WHERE user_id = ?2) < ?7 RETURNING *`)
+    .bind(b64url(crypto.getRandomValues(new Uint8Array(12))), user.id, name, await keyHash(key), key.slice(-4), Date.now(), MAX_KEYS).first();
+  if (!row) return fail(400, `Mỗi tài khoản có tối đa ${MAX_KEYS} khoá. Xoá bớt khoá không dùng rồi thử lại.`);
+  return json({ key: keyOf(row), secret: key }, 201);
+}
+
 /* ---------- own pages ---------- */
-const limitsFor = (user) => (user.role === "owner" ? { bytes: QUOTA_BYTES, pages: null, perDay: null } : LIMITS);
+// Every way in (the app, an API key, an AI agent) goes through these two. Someone else's page looks exactly like a
+// missing one, so ids can't be probed. A key only ever reaches its own person's pages, also when that person is an owner.
+async function pageFor(env, user, id) {
+  const row = ID_RE.test(id) ? await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(id).first() : null;
+  return row && (row.owner_id === user.id || (user.role === "owner" && !user.viaKey)) ? row : null;
+}
+// A taken-down page stays as evidence: its owner can't swap, rename or delete it until the people running Anyview decide.
+const locked = (user, row) => !!row.hidden_at && (user.role !== "owner" || !!user.viaKey);
+const LOCKED = "Trang đã bị gỡ vì vi phạm nên không sửa hay xoá được. Liên hệ người quản lý Anyview nếu bạn cho là nhầm.";
+const shown = (env, row) => ({ ...pageOf(row), url: `${env.VIEW_ORIGIN}/${row.id}` });
+
+// A key gets the ordinary limits even when it is an owner's: it may leak.
+const limitsFor = (user) => (user.role === "owner" && !user.viaKey ? { bytes: QUOTA_BYTES, pages: null, perDay: null } : LIMITS);
 
 async function usage(env, user) {
   const [mine, today] = await env.DB.batch([
@@ -210,105 +271,232 @@ async function me(env, user) {
   });
 }
 
-async function listMine(env, user) {
+async function minePages(env, user) {
   const { results } = await env.DB.prepare("SELECT * FROM pages WHERE owner_id = ? ORDER BY created_at DESC").bind(user.id).all();
-  return json({ pages: results.map(pageOf) });
+  return results.map((r) => shown(env, r));
 }
 
-async function pageHtml(env, row) {
-  const obj = await env.PAGES.get(PREFIX + row.id);
-  if (!obj) return fail(404, "Không tìm thấy nội dung trang.");
-  return new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...securityHeaders } });
+// The browser may keep a copy but must ask each time, so signing out or losing access still counts.
+// ?v= names the version the app believes is in use: anything else must not reach it under that number.
+async function pageHtml(req, env, row) {
+  const want = new URL(req.url).searchParams.get("v");
+  if (want && Number(want) !== row.version) return fail(409, "Trang vừa được thay ở nơi khác.");
+  const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-cache", etag: `W/"${row.id}-${row.version}-${bodyKey(row).slice(-8)}"`, ...securityHeaders };
+  if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
+  let obj = await env.PAGES.get(bodyKey(row));
+  if (!obj) { // replaced between reading the row and reading the file
+    const now = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(row.id).first();
+    if (now && bodyKey(now) !== bodyKey(row)) return pageHtml(req, env, now);
+    return fail(404, "Không tìm thấy nội dung trang.");
+  }
+  return new Response(obj.body, { headers });
 }
 
 const clip = (s, n) => String(s ?? "").slice(0, n);
 
-// Body is the page decoded to UTF-8 in the browser; x-meta carries what the browser found in it.
-async function readUpload(req) {
-  if (Number(req.headers.get("content-length") || 0) > MAX_BYTES) return { error: fail(413, "File vượt giới hạn 10 MB.") };
-  let meta;
-  try { meta = JSON.parse(decodeURIComponent(req.headers.get("x-meta") || "{}")); } catch { return { error: fail(400, "Thiếu thông tin file.") }; }
-  const body = await req.arrayBuffer();
-  if (body.byteLength > MAX_BYTES) return { error: fail(413, "File vượt giới hạn 10 MB.") };
-  const missing = Array.isArray(meta.missing) ? meta.missing.map((x) => clip(x, 200)) : [];
-  return { meta, body, missing };
+// What is being sent, with the bytes still unread: they are only let in once there is room for them. The app describes the
+// file in x-meta; curl and the like can say ?name=…&file=… or nothing at all.
+function incoming(req, url) {
+  const length = req.headers.has("content-length") ? Number(req.headers.get("content-length")) : null;
+  const meta = { name: url.searchParams.get("name"), file: url.searchParams.get("file") };
+  try { Object.assign(meta, JSON.parse(decodeURIComponent(req.headers.get("x-meta") || "{}"))); } catch { return { error: fail(400, "Thiếu thông tin file.") }; }
+  if (length > MAX_BYTES) return { error: fail(413, REFUSED[413]) };
+  return { meta, length, body: req.body };
 }
+const REFUSED = { 400: "File rỗng.", 413: "File vượt giới hạn 10 MB.", 415: "File phải là văn bản UTF-8.", 507: "Máy chủ sắp hết chỗ nên tạm thời không nhận thêm file. Các trang đang có vẫn mở được." };
+const refuse = (status) => Object.assign(new Error(REFUSED[status]), { status });
 
-// Quota is reserved before anything is written. Each step is one conditional UPDATE, which D1 runs one at a
-// time, so parallel uploads each see the previous one's reservation instead of all passing the same check.
-// Returns a release() that undoes the reservation if the upload then fails, or a ready error response.
-async function reserve(env, user, bytesDelta, newPages) {
-  const lim = limitsFor(user);
+// Streams the file into the store, so many uploads at once don't pile up in memory. On the way it checks that this is
+// UTF-8 (the browser has already converted what it sends) and keeps the beginning, to find a title in.
+async function store(env, key, body) {
+  if (!body) throw refuse(400);
+  const dec = new TextDecoder("utf-8", { fatal: true });
+  let head = "";
+  const text = (...a) => { try { return dec.decode(...a); } catch { throw refuse(415); } };
+  const check = new TransformStream({
+    transform(bytes, out) { const t = text(bytes, { stream: true }); if (head.length < 65_536) head += t; out.enqueue(bytes); },
+    flush() { text(); },
+  });
+  const { size } = await env.PAGES.put(key, body.pipeThrough(check), { httpMetadata: { contentType: "text/html; charset=utf-8" } });
+  if (!size) throw refuse(400);
+  return { size, title: titleOf(head) };
+}
+function titleOf(html) {
+  // Step by step, not one regex: on a file full of "<title" that takes quadratic time, and everybody waits.
+  const from = html.search(/<title[\s>]/i), open = from < 0 ? -1 : html.indexOf(">", from), end = open < 0 ? -1 : html.indexOf("<", open);
+  const raw = end < 0 || !/^<\/title/i.test(html.slice(end, end + 7)) ? "" : html.slice(open + 1, end);
+  const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return raw.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (all, d, x, n) => {
+    const code = d ? Number(d) : x ? parseInt(x, 16) : 0;
+    return n ? named[n.toLowerCase()] ?? all : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  }).replace(/\s+/g, " ").trim();
+}
+const fileCols = (meta, size, user) => {
+  const missing = Array.isArray(meta.missing) ? meta.missing.map((x) => clip(x, 200)) : [];
+  return [clip(meta.file, 120), size, clip(meta.charset, 30) || "utf-8", clip(meta.charsetNote, 200) || null, JSON.stringify(missing.slice(0, 50)), missing.length, user.viaKey ? 1 : 0];
+};
+
+// Room is taken before anything is written. Each step is one conditional UPDATE, and those run one at a time, so parallel
+// uploads each see the previous one's reservation instead of all passing the same check. The account pays for the pages
+// it shows (`was`: the file that is about to be replaced), the store for every file in it.
+// `size` is what was announced, or null for a request that doesn't say. Once the file is in, settle() returns the difference.
+async function reserve(env, user, size, { was = 0, pages = 0 } = {}) {
+  const lim = limitsFor(user), today = day(), known = size !== null;
+  size ??= MAX_BYTES;
   const undo = [];
-  const release = async () => { for (const u of undo.reverse()) await u(); };
+  const release = async () => { for (const u of undo.splice(0).reverse()) await u(); };
   const reject = async (status, msg) => { await release(); return { error: fail(status, msg) }; };
 
   const d = await env.DB.prepare(`INSERT INTO upload_days (user_id, day, n) VALUES (?1, ?2, 1)
       ON CONFLICT (user_id, day) DO UPDATE SET n = n + 1 WHERE ?3 IS NULL OR n < ?3 RETURNING n`)
-    .bind(user.id, day(), lim.perDay).first();
+    .bind(user.id, today, lim.perDay).first();
   if (!d) return reject(429, `Mỗi ngày tải lên tối đa ${lim.perDay} lần. Thử lại vào ngày mai (sau 7 giờ sáng).`);
-  undo.push(() => env.DB.prepare("UPDATE upload_days SET n = n - 1 WHERE user_id = ? AND day = ?").bind(user.id, day()).run());
+  undo.push(() => env.DB.prepare("UPDATE upload_days SET n = n - 1 WHERE user_id = ? AND day = ?").bind(user.id, today).run());
 
-  const t = await env.DB.prepare("UPDATE totals SET bytes = bytes + ?1 WHERE id = 1 AND bytes + ?1 <= ?2 RETURNING bytes").bind(bytesDelta, QUOTA_BYTES).first();
-  if (!t) return reject(507, "Kho chung đã đầy. Thử lại sau.");
-  undo.push(() => env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(bytesDelta).run());
-
-  const u = await env.DB.prepare(`INSERT INTO usage (user_id, bytes, pages) VALUES (?1, 0, 0)
-      ON CONFLICT (user_id) DO NOTHING`).bind(user.id).run()
-    .then(() => env.DB.prepare(`UPDATE usage SET bytes = bytes + ?2, pages = pages + ?3
-      WHERE user_id = ?1 AND bytes + ?2 <= ?4 AND (?5 IS NULL OR pages + ?3 <= ?5) RETURNING bytes, pages`)
-      .bind(user.id, bytesDelta, newPages, lim.bytes, lim.pages).first());
+  await env.DB.prepare("INSERT INTO usage (user_id, bytes, pages) VALUES (?, 0, 0) ON CONFLICT (user_id) DO NOTHING").bind(user.id).run();
+  // Restoring an old version can put an account over its limit; a smaller file must still be let in then.
+  const u = await env.DB.prepare(`UPDATE usage SET bytes = bytes + ?2, pages = pages + ?3
+      WHERE user_id = ?1 AND (?2 <= 0 OR bytes + ?2 <= ?4) AND (?3 = 0 OR ?5 IS NULL OR pages + ?3 <= ?5) RETURNING bytes`)
+    .bind(user.id, size - was, pages, lim.bytes, lim.pages).first();
   if (!u) {
     const cur = await usage(env, user);
-    return reject(507, lim.pages && cur.pages + newPages > lim.pages
+    return reject(507, lim.pages && pages && cur.pages + pages > lim.pages
       ? `Mỗi tài khoản giữ tối đa ${lim.pages} trang. Xoá bớt trang cũ rồi thử lại.`
       : `Tài khoản đã dùng hết ${Math.round(lim.bytes / 1024 ** 2)} MB. Xoá bớt trang cũ rồi thử lại.`);
   }
-  undo.push(() => env.DB.prepare("UPDATE usage SET bytes = bytes - ?, pages = pages - ? WHERE user_id = ?").bind(bytesDelta, newPages, user.id).run());
-  return { release };
+  undo.push(() => env.DB.prepare("UPDATE usage SET bytes = bytes - ?, pages = pages - ? WHERE user_id = ?").bind(size - was, pages, user.id).run());
+
+  const take = () => env.DB.prepare("UPDATE totals SET bytes = bytes + ?1 WHERE id = 1 AND bytes + ?1 <= ?2 RETURNING bytes").bind(size, QUOTA_BYTES).first();
+  let t = await take();
+  // Old versions give way to new pages. Not for a request that didn't say its size: it would push out 10 MB for nothing.
+  while (!t && known && await dropVersions(env, `SELECT id FROM (SELECT v.id, SUM(v.size) OVER (ORDER BY v.id) - v.size AS before
+      FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.hidden_at IS NULL)
+      WHERE before < (SELECT bytes FROM totals WHERE id = 1) + ? - ?`, size, QUOTA_BYTES)) t = await take();
+  if (!t) return reject(507, "Kho chung đã đầy. Thử lại sau.");
+  undo.push(() => env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(size).run());
+
+  const settle = async (real) => {
+    const extra = size - real;
+    size = real; // release() reads this, so what is returned here is not returned twice
+    if (extra) await env.DB.batch([
+      env.DB.prepare("UPDATE usage SET bytes = bytes - ? WHERE user_id = ?").bind(extra, user.id),
+      env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(extra),
+    ]);
+  };
+  return { settle, release };
 }
+
+const CHANGED = "Trang vừa được thay ở nơi khác. Tải lại rồi thử lại.";
+const FILE_COLS = "file, size, charset, charset_note, missing, missing_count, by_key";
+// Puts the file in use away as an old version. Used together with an UPDATE under the same conditions, in one batch, so
+// either both happen or neither: only if nobody replaced the file or took the page down since `row` was read.
+const SAME = "id = ? AND version = ? AND hidden_at IS ?";
+const putAway = (env, row, and = "", ...args) => env.DB.prepare(`INSERT INTO page_versions (page_id, version, body_key, ${FILE_COLS}, created_at)
+    SELECT id, version, COALESCE(body_key, 'p/' || id), ${FILE_COLS}, COALESCE(updated_at, created_at) FROM pages WHERE ${SAME} ${and}`)
+  .bind(row.id, row.version, row.hidden_at, ...args);
 
 // Swap the file behind an existing link. Name, password, expiry and the link itself stay as they are.
-async function replace(req, env, row, user) {
-  const { error, meta, body, missing } = await readUpload(req);
+async function replace(env, user, row, { error, meta, length, body }) {
   if (error) return error;
-  const owner = { ...user, id: row.owner_id };
-  const { error: over, release } = await reserve(env, owner, body.byteLength - row.size, 0);
-  if (over) return over;
-  // Only applies if nobody replaced the file in between; otherwise the size we reserved against is stale.
-  const r = await env.DB.prepare(`UPDATE pages SET file = ?, size = ?, charset = ?, charset_note = ?, missing = ?, missing_count = ?,
-                    version = version + 1, updated_at = ? WHERE id = ? AND version = ?`)
-    .bind(clip(meta.file, 120), body.byteLength, clip(meta.charset, 30) || "utf-8", clip(meta.charsetNote, 200) || null,
-      JSON.stringify(missing.slice(0, 50)), missing.length, Date.now(), row.id, row.version).run();
-  if (!r.meta.changes) { await release(); return fail(409, "Trang vừa được thay ở nơi khác. Tải lại rồi thử lại."); }
-  try { await env.PAGES.put(PREFIX + row.id, body, { httpMetadata: { contentType: "text/html; charset=utf-8" } }); }
-  catch (e) { console.error(e); return fail(500, "Lưu file không được. Thử lại sau ít phút."); }
-  const saved = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(row.id).first();
-  return json({ page: pageOf(saved) });
+  // Someone editing the source says which version they started from, so they can't undo somebody else's change unseen.
+  if (meta.version != null && meta.version !== row.version) return fail(409, CHANGED);
+  const room = await reserve(env, { ...user, id: row.owner_id }, length, { was: row.size });
+  if (room.error) return room.error;
+  // New file first, then the rows: whatever fails, the link keeps serving a whole page.
+  const key = newBodyKey(row.id);
+  const undo = async () => { await room.release(); await env.PAGES.delete(key).catch((e) => console.error(e)); };
+  let saved;
+  try {
+    const { size } = await store(env, key, body);
+    await room.settle(size);
+    const [, r] = await env.DB.batch([
+      putAway(env, row),
+      env.DB.prepare(`UPDATE pages SET (${FILE_COLS}) = (?, ?, ?, ?, ?, ?, ?), version = version + 1, updated_at = ?, body_key = ? WHERE ${SAME} RETURNING *`)
+        .bind(...fileCols(meta, size, user), Date.now(), key, row.id, row.version, row.hidden_at),
+    ]);
+    saved = r.results[0];
+  } catch (e) {
+    await undo();
+    if (!e.status || e.status === 507) console.error(e);
+    if (e.status) return fail(e.status, REFUSED[e.status]);
+    return fail(500, "Lưu file không được, trang vẫn giữ bản cũ. Thử lại sau ít phút.");
+  }
+  if (!saved) { await undo(); return fail(409, CHANGED); }
+  await trimHistory(env, row.owner_id);
+  if (row.owner_id !== user.id) await audit(env, user, "thay-file", "page", row.id, row.name);
+  return json({ page: shown(env, saved) });
 }
 
-async function upload(req, env, user) {
-  const { error, meta, body, missing } = await readUpload(req);
+async function upload(env, user, { error, meta, length, body }) {
   if (error) return error;
-  const { error: over, release } = await reserve(env, user, body.byteLength, 1);
-  if (over) return over;
-
-  let id;
+  const room = await reserve(env, user, length, { pages: 1 });
+  if (room.error) return room.error;
+  let id, row; // the first body sits at p/<id>, so body_key stays NULL
   do id = newId(); while (await env.DB.prepare("SELECT 1 FROM pages WHERE id = ?").bind(id).first());
   try {
-    await env.PAGES.put(PREFIX + id, body, { httpMetadata: { contentType: "text/html; charset=utf-8" } }); // decoded in the browser; stored as UTF-8
-    await env.DB.prepare(`INSERT INTO pages (id, owner_id, name, file, size, charset, charset_note, missing, missing_count, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, user.id, clip(meta.name, 120) || "Không tên", clip(meta.file, 120), body.byteLength, clip(meta.charset, 30) || "utf-8",
-        clip(meta.charsetNote, 200) || null, JSON.stringify(missing.slice(0, 50)), missing.length, Date.now()).run();
+    const { size, title } = await store(env, bodyKey({ id }), body);
+    await room.settle(size);
+    row = await env.DB.prepare(`INSERT INTO pages (id, owner_id, name, ${FILE_COLS}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
+      .bind(id, user.id, clip(meta.name, 120).trim() || clip(title, 120) || "Không tên", ...fileCols(meta, size, user), Date.now()).first();
   } catch (e) {
-    console.error(e);
-    await release();
-    await env.PAGES.delete(PREFIX + id).catch(() => {});
+    await room.release();
+    await env.PAGES.delete(bodyKey({ id })).catch(() => {});
+    if (!e.status || e.status === 507) console.error(e);
+    if (e.status) return fail(e.status, REFUSED[e.status]);
     return fail(500, "Lưu file không được. Thử lại sau ít phút.");
   }
-  const row = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(id).first();
-  return json({ page: pageOf(row) }, 201);
+  return json({ page: shown(env, row) }, 201);
+}
+
+/* ---------- earlier versions of a page ---------- */
+// `which` selects ids. The DELETE itself says what it removed, so two requests dropping the same version count it once,
+// and a version that was just restored is not here any more and keeps its file.
+async function dropVersions(env, which, ...args) {
+  const { results: gone } = await env.DB.prepare(`DELETE FROM page_versions WHERE id IN (${which}) RETURNING size, body_key`).bind(...args).all();
+  if (!gone.length) return 0;
+  await env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(gone.reduce((n, g) => n + g.size, 0)).run();
+  await env.PAGES.delete(gone.map((g) => g.body_key));
+  return gone.length;
+}
+// The page itself is saved by now, so failing to tidy up must not turn into an error for the person.
+const trimHistory = (env, owner) => dropVersions(env, `SELECT id FROM (SELECT v.id,
+    ROW_NUMBER() OVER (PARTITION BY v.page_id, v.by_key ORDER BY v.id DESC) AS nth, SUM(v.size) OVER (PARTITION BY v.by_key ORDER BY v.id DESC) AS upto
+    FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.owner_id = ? AND p.hidden_at IS NULL) WHERE nth > ? OR upto > ?`,
+  owner, HISTORY.perPage, HISTORY.bytes).catch((e) => console.error(e));
+
+async function listVersions(env, row) {
+  const { results } = await env.DB.prepare("SELECT version, file, size, missing_count, created_at FROM page_versions WHERE page_id = ? ORDER BY id DESC").bind(row.id).all();
+  return json({ versions: results.map((v) => ({ version: v.version, file: v.file || "", size: v.size, missingCount: v.missing_count, createdAt: v.created_at })) });
+}
+const GONE = "Bản này không còn được giữ.";
+async function versionHtml(env, row, v) {
+  const old = await env.DB.prepare("SELECT body_key FROM page_versions WHERE page_id = ? AND version = ?").bind(row.id, v).first();
+  const obj = old && await env.PAGES.get(old.body_key);
+  return obj ? new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...securityHeaders } }) : fail(404, GONE);
+}
+// Swaps places: the file in use becomes the newest old version, and the chosen one is live again under a new version number.
+async function restore(env, user, row, v) {
+  const there = "AND EXISTS (SELECT 1 FROM page_versions WHERE page_id = ? AND version = ?)";
+  const [, r] = await env.DB.batch([
+    putAway(env, row, there, row.id, v),
+    env.DB.prepare(`UPDATE pages SET (${FILE_COLS}, body_key) = (SELECT ${FILE_COLS}, body_key FROM page_versions WHERE page_id = ? AND version = ?),
+        version = version + 1, updated_at = ? WHERE ${SAME} ${there} RETURNING *`).bind(row.id, v, Date.now(), row.id, row.version, row.hidden_at, row.id, v),
+    env.DB.prepare("DELETE FROM page_versions WHERE page_id = ?1 AND version = ?2 AND body_key = (SELECT body_key FROM pages WHERE id = ?1)").bind(row.id, v),
+  ]);
+  const saved = r.results[0];
+  if (!saved) {
+    const still = await env.DB.prepare("SELECT 1 FROM page_versions WHERE page_id = ? AND version = ?").bind(row.id, v).first();
+    return still ? fail(409, CHANGED) : fail(404, GONE);
+  }
+  // No limit is checked here: pages and old versions together take as much room as before.
+  await env.DB.prepare("UPDATE usage SET bytes = bytes + ? WHERE user_id = ?").bind(saved.size - row.size, row.owner_id).run();
+  await trimHistory(env, row.owner_id);
+  if (row.owner_id !== user.id) await audit(env, user, "khoi-phuc", "page", row.id, `${row.name} · bản ${v}`);
+  return json({ page: shown(env, saved) });
+}
+async function dropVersion(env, row, v) {
+  const n = await dropVersions(env, "SELECT v.id FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.id = ? AND p.hidden_at IS ? AND v.version = ?", row.id, row.hidden_at, v);
+  return n ? json({ ok: true }) : fail(404, GONE);
 }
 
 async function update(req, env, row, user) {
@@ -334,7 +522,13 @@ async function update(req, env, row, user) {
     set.pass_check = b64(await sha256(proof));
   }
   if (body.clearPass) { set.pass_salt = null; set.pass_check = null; }
-  if (body.restorePass) { set.pass_salt = clip(body.restorePass.salt, 64); set.pass_check = clip(body.restorePass.check, 64); }
+  // The browser hands back what this API gave it as prevPass; anything else would leave a page nobody can unlock.
+  if (body.restorePass) {
+    const { salt, check } = body.restorePass;
+    if (typeof salt !== "string" || salt.length > 64 || !/^[A-Za-z0-9+/]{43}=$/.test(check)) return fail(400, "Mật khẩu không hợp lệ.");
+    set.pass_salt = salt;
+    set.pass_check = check;
+  }
   // Taking a page down or putting it back is the owner's call, not the uploader's.
   if (user.role === "owner" && "hidden" in body) {
     set.hidden_at = body.hidden ? Date.now() : null;
@@ -345,8 +539,26 @@ async function update(req, env, row, user) {
   await env.DB.prepare(`UPDATE pages SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...cols.map((c) => set[c]), row.id).run();
   if ("hidden_at" in set) await audit(env, user, set.hidden_at ? "go-trang" : "hien-lai", "page", row.id, `${row.name}${set.hidden_reason ? ` · ${set.hidden_reason}` : ""}`);
   const saved = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(row.id).first();
-  return json({ page: pageOf(saved), prevPass: row.pass_check ? { salt: row.pass_salt, check: row.pass_check } : null });
+  return json({ page: shown(env, saved), prevPass: row.pass_check ? { salt: row.pass_salt, check: row.pass_check } : null });
 }
+
+/* ---------- for AI agents: mcp.js speaks the protocol, these do the work ---------- */
+const agentTools = (env) => ({
+  allow: async (user) => (await attempt(env.DB, `mcp:${user.id}`, 300, 10 * 60_000)).left >= 0,
+  list: async (user) => (await minePages(env, user)).slice(0, 200),
+  async read(user, id) {
+    const row = await pageFor(env, user, id);
+    return row && { page: shown(env, row), html: async () => { const obj = await env.PAGES.get(bodyKey(row)); return obj ? new Response(obj.body).text() : null; } };
+  },
+  async publish(user, { id, name, html }) {
+    const bytes = new TextEncoder().encode(html);
+    const file = { meta: { name }, length: bytes.length, body: new Blob([bytes]).stream() };
+    if (id === undefined) return upload(env, user, file);
+    const row = await pageFor(env, user, id);
+    if (!row) return fail(404, "Không có trang này.");
+    return locked(user, row) ? fail(403, LOCKED) : replace(env, user, row, file);
+  },
+});
 
 /* ---------- deleting ---------- */
 // D1 caps bound parameters per statement, so ids go in chunks.
@@ -354,17 +566,20 @@ const chunks = (arr, n = 50) => Array.from({ length: Math.ceil(arr.length / n) }
 async function deletePages(env, ids) {
   for (const part of chunks(ids)) {
     const q = part.map(() => "?").join(",");
-    // Counters drop by what this DELETE actually removed, so two deletes racing on the same page count it once.
-    const { results: gone } = await env.DB.prepare(`DELETE FROM pages WHERE id IN (${q}) RETURNING id, owner_id, size`).bind(...part).all();
+    // Counters drop by what these DELETEs actually removed, so two deletes racing on the same page count it once.
+    const [{ results: old }, { results: gone }] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM page_versions WHERE page_id IN (${q}) RETURNING size, body_key`).bind(...part),
+      env.DB.prepare(`DELETE FROM pages WHERE id IN (${q}) RETURNING id, owner_id, size, body_key`).bind(...part),
+    ]);
     if (!gone.length) continue;
     const per = new Map();
     for (const g of gone) { const o = per.get(g.owner_id) || { bytes: 0, n: 0 }; o.bytes += g.size; o.n++; per.set(g.owner_id, o); }
     await env.DB.batch([
       ...[...per].map(([owner, o]) => env.DB.prepare("UPDATE usage SET bytes = bytes - ?, pages = pages - ? WHERE user_id = ?").bind(o.bytes, o.n, owner)),
-      env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(gone.reduce((s, g) => s + g.size, 0)),
+      env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind([...gone, ...old].reduce((s, g) => s + g.size, 0)),
       env.DB.prepare(`UPDATE reports SET resolved_at = ?, resolution = 'xoa-trang' WHERE resolved_at IS NULL AND page_id IN (${q})`).bind(Date.now(), ...part),
     ]);
-    await env.PAGES.delete(gone.map((g) => PREFIX + g.id));
+    await env.PAGES.delete([...gone.map(bodyKey), ...old.map((v) => v.body_key)]);
   }
 }
 const cleanIds = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && ID_RE.test(x)))].slice(0, 500);
@@ -389,7 +604,7 @@ async function audit(env, me, action, type, id, detail) {
 
 /* ---------- owner: overview, every page, accounts, reports, audit log ---------- */
 const ADMIN_PAGE_COLS = `p.id, p.name, p.file, p.size, p.created_at, p.updated_at, p.version, p.expires_at, p.hidden_at, p.hidden_reason,
-  p.missing_count, (p.pass_check IS NOT NULL) AS has_pass, u.id AS owner_id, u.email AS owner_email, u.banned_at AS owner_banned,
+  p.missing_count, p.views, (p.pass_check IS NOT NULL) AS has_pass, u.id AS owner_id, u.email AS owner_email, u.banned_at AS owner_banned,
   (SELECT COUNT(*) FROM reports r WHERE r.page_id = p.id AND r.resolved_at IS NULL) AS open_reports`;
 const DAY_MS = 86400_000;
 
@@ -402,7 +617,7 @@ async function admin(req, env, path, me) {
     const [tot, signups, pages, uploads, recentUsers, recentReports] = await env.DB.batch([
       env.DB.prepare(`SELECT
         (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM users WHERE banned_at IS NOT NULL) AS banned,
-        (SELECT COUNT(*) FROM pages) AS pages, (SELECT COALESCE(SUM(size), 0) FROM pages) AS bytes,
+        (SELECT COUNT(*) FROM pages) AS pages, (SELECT bytes FROM totals WHERE id = 1) AS bytes, (SELECT COALESCE(SUM(size), 0) FROM page_versions) AS history,
         (SELECT COUNT(*) FROM pages WHERE hidden_at IS NOT NULL) AS hidden,
         (SELECT COUNT(*) FROM reports WHERE resolved_at IS NULL) AS open_reports,
         (SELECT COUNT(DISTINCT page_id) FROM reports WHERE resolved_at IS NULL) AS reported_pages,

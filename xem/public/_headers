@@ -1,0 +1,5 @@
+/_treo/*
+  X-Content-Type-Options: nosniff
+
+/_treo/fonts/*
+  Cache-Control: public, max-age=2592000

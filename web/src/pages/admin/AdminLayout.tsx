@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet } from "react-router";
-import { ArrowLeft, Flag, Files, History, LayoutDashboard, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { AccountMenu } from "@/components/AccountMenu";
+import { Flag, Files, History, LayoutDashboard, Users } from "lucide-react";
+import { TopBar } from "@/components/TopBar";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Brand } from "../SignIn";
 
 type Stats = { totals: { open_reports: number; reported_pages: number; pages: number; users: number } };
 
@@ -23,12 +21,7 @@ export default function AdminLayout({ me }: { me: Me }) {
   ];
   return (
     <div className="grid h-full grid-rows-[52px_1fr]">
-      <header className="flex items-center gap-2 border-b bg-card pr-3 pl-4">
-        <Brand />
-        <span className="hidden text-sm text-muted-foreground sm:inline">/ Quản trị</span>
-        <Button asChild variant="ghost" size="sm" className="ml-auto"><NavLink to="/" aria-label="Trang của tôi"><ArrowLeft /><span className="hidden sm:inline">Trang của tôi</span></NavLink></Button>
-        <AccountMenu me={me} usage={me.usage} />
-      </header>
+      <TopBar me={me} here="Quản trị" />
       <div className="grid min-h-0 grid-rows-[auto_1fr] md:grid-cols-[208px_1fr] md:grid-rows-1">
         <nav aria-label="Quản trị" className="flex gap-1 overflow-x-auto border-b bg-sidebar p-2 md:flex-col md:overflow-visible md:border-r md:border-b-0 md:p-3">
           {nav.map(({ to, end, icon: Icon, label, count, alert }) => (

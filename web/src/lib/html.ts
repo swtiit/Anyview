@@ -5,28 +5,34 @@ const PBKDF2_ITER = 100_000; // the most Cloudflare Workers' WebCrypto allows; t
 export function titleFrom(html: string, fallback: string) {
   const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
   const t = m && new DOMParser().parseFromString(m[1], "text/html").body.textContent?.trim();
-  return t || fallback.replace(/\.html?$/i, "");
+  return t || fallback.replace(/\.[a-z0-9]{1,5}$/i, "");
 }
 
-// Honour a BOM or <meta charset> the way a browser would; files saved by old Vietnamese editors are often windows-1258.
+// Bytes to text. Files saved by old Vietnamese editors are often windows-1258; others still say "windows-1252" in a
+// <meta> although an editor has long since saved them as UTF-8. Real UTF-8 with accents in it can't be read by chance,
+// so it wins over what the file says about itself.
 export function decodeHtml(buf: ArrayBuffer): { html: string; charset: string; note?: string } {
   const b = new Uint8Array(buf);
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return { html: new TextDecoder("utf-8").decode(b), charset: "utf-8" };
   if (b[0] === 0xff && b[1] === 0xfe) return { html: new TextDecoder("utf-16le").decode(b), charset: "utf-16le" };
   if (b[0] === 0xfe && b[1] === 0xff) return { html: new TextDecoder("utf-16be").decode(b), charset: "utf-16be" };
-  const head = new TextDecoder("latin1").decode(b.subarray(0, 4096));
-  const declared = /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head)?.[1].toLowerCase();
-  if (declared && declared !== "utf-8" && declared !== "utf8") {
-    // windows-1258 writes tones as separate combining marks; NFC makes titles searchable and comparable
-    try { return { html: new TextDecoder(declared).decode(b).normalize("NFC"), charset: declared }; } catch { /* unknown label */ }
-  }
+  const said = declaredCharset(new TextDecoder("latin1").decode(b.subarray(0, 4096)));
+  const other = said && !/^utf-?(8|16.*)$/.test(said) ? said : null; // a file whose <meta> can be read as ASCII isn't UTF-16
+  // windows-1258 writes tones as separate combining marks; NFC makes titles searchable and comparable
+  const read = (label: string) => { try { return { html: new TextDecoder(label).decode(b).normalize("NFC"), charset: label }; } catch { return null; } };
   try {
-    return { html: new TextDecoder("utf-8", { fatal: true }).decode(b), charset: "utf-8" };
-  } catch {
-    if (declared) return { html: new TextDecoder("utf-8").decode(b), charset: "utf-8", note: "File ghi là UTF-8 nhưng có ký tự hỏng; vài chữ có thể hiện sai." };
-    return { html: new TextDecoder("windows-1258").decode(b).normalize("NFC"), charset: "windows-1258", note: "File không phải UTF-8, đã đọc theo bảng mã Windows-1258 (tiếng Việt)." };
-  }
+    const html = new TextDecoder("utf-8", { fatal: true }).decode(b);
+    // ASCII only: nothing to tell them apart, and in iso-2022-jp even ASCII bytes spell other letters
+    return (other && !/[^\x00-\x7f]/.test(html) && read(other)) || { html, charset: "utf-8" };
+  } catch { /* not UTF-8 */ }
+  const own = other && read(other);
+  if (own) return own;
+  if (said && !other) return { html: new TextDecoder("utf-8").decode(b), charset: "utf-8", note: "File ghi là UTF-8 nhưng có ký tự hỏng; vài chữ có thể hiện sai." };
+  return { ...read("windows-1258")!, note: "File không phải UTF-8, đã đọc theo bảng mã Windows-1258 (tiếng Việt)." };
 }
+const declaredCharset = (html: string) => /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(html)?.[1].toLowerCase();
+// Pages are kept as UTF-8. Saved to disk, one that still says otherwise in its <meta> needs a byte order mark to be read right.
+export const needsMark = (html: string) => !/^utf-?8$/.test(declaredCharset(html.slice(0, 4096)) ?? "utf-8");
 
 // Files the page asks for by relative path. Only the .html itself is uploaded, so these will be missing for every viewer.
 export function findMissing(html: string): string[] {
@@ -54,11 +60,9 @@ export function findMissing(html: string): string[] {
   return [...out];
 }
 
-export type Prepared = { html: string; meta: { name: string; file: string; charset: string; charsetNote: string; missing: string[] } };
-export async function prepare(file: File): Promise<Prepared> {
-  const d = decodeHtml(await file.arrayBuffer());
-  return { html: d.html, meta: { name: titleFrom(d.html, file.name), file: file.name, charset: d.charset, charsetNote: d.note || "", missing: findMissing(d.html) } };
-}
+export type Prepared = { html: string; bytes: number; meta: { name: string; file: string; charset: string; charsetNote: string; missing: string[]; version?: number } };
+export const prepare = (html: string, file: string, charset = "utf-8", charsetNote = ""): Prepared =>
+  ({ html, bytes: new Blob([html]).size, meta: { name: titleFrom(html, file), file, charset, charsetNote, missing: findMissing(html) } });
 
 // The browser does the slow PBKDF2; the worker stores only a SHA-256 of the result.
 const b64 = (u8: Uint8Array) => btoa(String.fromCharCode(...u8));

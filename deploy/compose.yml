@@ -1,0 +1,50 @@
+# Copy next to src/ as ~/production/anyview/compose.yml; secrets go in ./env (chmod 600), see README.
+name: anyview
+services:
+  web:
+    build:
+      context: ./src
+      dockerfile: deploy/Dockerfile
+    image: anyview:latest
+    container_name: anyview-web
+    restart: unless-stopped
+    user: "1001:1001" # owner of ./data on the host
+    env_file: ./env
+    environment:
+      APP_ORIGIN: https://anyview.hoasitom.io.vn
+      VIEW_ORIGIN: https://xem.hoasitom.io.vn
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [dokploy-network]
+    cpus: 1
+    mem_limit: 768m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/up >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.services.anyview.loadbalancer.server.port=8080"
+      - "traefik.http.routers.anyview.rule=Host(`anyview.hoasitom.io.vn`) || Host(`xem.hoasitom.io.vn`)"
+      - "traefik.http.routers.anyview.entrypoints=web"
+      - "traefik.http.routers.anyview.service=anyview"
+      # Only cloudflared may come in. Ports 80/443 of the server are open to the internet, and whoever connects there
+      # directly could claim any address in cf-connecting-ip and get around the password and report limits.
+      - "traefik.http.routers.anyview.middlewares=anyview-tunnel"
+      - "traefik.http.middlewares.anyview-tunnel.ipallowlist.sourcerange=10.0.1.0/24"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks:
+  dokploy-network:
+    external: true

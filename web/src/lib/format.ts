@@ -23,3 +23,5 @@ export function left(t: number) {
   return `còn ${Math.ceil(s / 86400)} ngày`;
 }
 export const isExpired = (expiresAt: number | null) => expiresAt != null && expiresAt <= Date.now();
+// For searching: "bao cao" finds "Báo cáo".
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();

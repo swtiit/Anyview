@@ -1,5 +1,6 @@
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Brand } from "@/components/Brand";
 
 const ERRORS: Record<string, string> = {
   "huy-dang-nhap": "Bạn đã huỷ đăng nhập Google. Bấm nút bên dưới để thử lại.",
@@ -7,16 +8,8 @@ const ERRORS: Record<string, string> = {
   "google-tu-choi": "Google chưa xác nhận được đăng nhập. Thử lại sau ít phút.",
   "email-chua-xac-minh": "Email Google này chưa được xác minh. Xác minh email trong tài khoản Google rồi thử lại.",
   "bi-khoa": "Tài khoản này đã bị khoá vì vi phạm quy định sử dụng.",
-  "chua-cai-google": "Trang chưa cài xong đăng nhập Google. Báo người quản lý Treo.",
+  "chua-cai-google": "Trang chưa cài xong đăng nhập Google. Báo người quản lý Anyview.",
 };
-
-export function Brand({ className = "" }: { className?: string }) {
-  return (
-    <span className={`flex items-center gap-2 text-[17px] font-semibold tracking-tight ${className}`}>
-      <span aria-hidden="true" className="size-[18px] rounded-[3px] border-2 border-t-[5px] border-foreground" />Treo
-    </span>
-  );
-}
 
 export default function SignIn({ error }: { error?: string }) {
   const code = new URLSearchParams(location.search).get("loi");
@@ -26,8 +19,8 @@ export default function SignIn({ error }: { error?: string }) {
     <main className="grid min-h-full place-items-center px-4 py-10">
       <div className="w-full max-w-sm">
         <Brand className="mb-8" />
-        <h1 className="text-2xl font-semibold tracking-tight">Tải trang HTML lên, nhận link gửi người khác</h1>
-        <p className="mt-2 mb-6 text-muted-foreground">Đăng nhập để tải trang lên. Lần đầu đăng nhập, tài khoản được tạo tự động. Người nhận link không cần tài khoản.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">Đưa một file lên, nhận link gửi người khác xem</h1>
+        <p className="mt-2 mb-6 text-muted-foreground">Trang HTML, Markdown, bảng CSV hay file React mà AI viết cho bạn: người nhận bấm link là xem được ngay, không cần tài khoản.</p>
         {msg && <p role="alert" className="mb-4 flex gap-2 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{msg}</p>}
         <Button asChild variant="outline" size="lg" className="w-full bg-card">
           <a href="/api/auth/google">
@@ -37,7 +30,7 @@ export default function SignIn({ error }: { error?: string }) {
           </a>
         </Button>
         <div className="mt-5 space-y-2 text-[13px] text-muted-foreground">
-          <p>Mỗi tài khoản được 100 MB, tối đa 200 trang, 30 lần tải lên mỗi ngày. Treo chỉ lấy tên, email và ảnh đại diện Google của bạn.</p>
+          <p>Lần đầu đăng nhập, tài khoản được tạo tự động. Miễn phí 100 MB, tối đa 200 trang, 30 lần tải lên mỗi ngày. Anyview chỉ lấy tên, email và ảnh đại diện Google của bạn.</p>
           <p>Đăng nhập là bạn đồng ý với <a className="text-foreground underline underline-offset-3" href="/quy-dinh.html">quy định sử dụng</a>: không đăng trang lừa đảo, giả mạo, mã độc hay nội dung vi phạm pháp luật.</p>
         </div>
       </div>

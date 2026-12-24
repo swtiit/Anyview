@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "./shared";
 
 type Stats = {
-  totals: { users: number; banned: number; pages: number; bytes: number; hidden: number; open_reports: number; reported_pages: number; users_30d: number; pages_30d: number };
+  totals: { users: number; banned: number; pages: number; bytes: number; history: number; hidden: number; open_reports: number; reported_pages: number; users_30d: number; pages_30d: number };
   quota: number;
   series: Record<"signups" | "pages" | "uploads", { day: string; n: number }[]>;
   recentUsers: { id: string; email: string; name: string | null; created_at: number; pages: number }[];
@@ -61,14 +61,14 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader title="Tổng quan" desc="Số liệu toàn bộ Treo, cập nhật mỗi lần mở trang." />
+      <PageHeader title="Tổng quan" desc="Số liệu toàn bộ Anyview, cập nhật mỗi lần mở trang." />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {!t ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[112px] rounded-xl" />) : (<>
           <Stat to="/quan-tri/bao-cao" label="Báo cáo chờ xử lý" value={num(t.open_reports)} alert={t.open_reports > 0}
             sub={t.open_reports ? `về ${t.reported_pages} trang` : "Không có gì cần xử lý"} />
           <Stat to="/quan-tri/tai-khoan" label="Tài khoản" value={num(t.users)} sub={`+${num(t.users_30d)} trong 30 ngày${t.banned ? ` · ${t.banned} đã khoá` : ""}`} />
           <Stat to="/quan-tri/trang" label="Trang" value={num(t.pages)} sub={`+${num(t.pages_30d)} trong 30 ngày${t.hidden ? ` · ${t.hidden} đã gỡ` : ""}`} />
-          <Stat label="Dung lượng R2" value={size(t.bytes)} sub={`${((t.bytes / q.data!.quota) * 100).toFixed(t.bytes / q.data!.quota < 0.01 ? 2 : 1)}% của ${size(q.data!.quota)} miễn phí`}>
+          <Stat label="Dung lượng" value={size(t.bytes)} sub={`${((t.bytes / q.data!.quota) * 100).toFixed(t.bytes / q.data!.quota < 0.01 ? 2 : 1)}% của ${size(q.data!.quota)}${t.history ? ` · thêm ${size(t.history)} bản trước` : ""}`}>
             <Progress value={(t.bytes / q.data!.quota) * 100} className="mt-2 h-1.5" aria-label="Dung lượng đã dùng" />
           </Stat>
         </>)}
