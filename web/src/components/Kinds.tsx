@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Field } from "@/components/Field";
+import { SheetScene } from "@/components/SheetScene";
 import { useWide } from "@/components/Stage";
 import { LIGHT, type ShapeKind } from "@/lib/shapes";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ export default function Kinds() {
     <section id="loai-file" className="relative scroll-mt-14">
       <h2 className="rise mx-auto max-w-[1320px] px-5 pt-24 font-display text-[clamp(1.6rem,3.5vw,3rem)] leading-[1.25] font-light tracking-[-.045em] text-balance md:px-10 md:pt-36">Mỗi loại file hiện ra <br className="hidden md:inline" />theo cách của nó</h2>
       <div className="mx-auto grid max-w-[1320px] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="sticky top-14 z-10 h-[44svh] bg-background lg:order-2 lg:h-[calc(100svh-56px)]"><Field shape={`${FILES[at].kind}:page`} fit={0.84} /></div>
+        <div className="sticky top-14 z-10 h-[44svh] bg-background lg:order-2 lg:h-[calc(100svh-56px)]"><SheetScene shape={`${FILES[at].kind}:page`} fit={0.84} /></div>
         <ul ref={list} className="lg:py-[22svh]">
           {FILES.map((f, i) => (
             <li key={f.ext} className={cn("flex min-h-[46svh] flex-col justify-center px-5 transition-opacity duration-500 md:px-10 lg:min-h-[56svh]", i !== at && "opacity-35")}>

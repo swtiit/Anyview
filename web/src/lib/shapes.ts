@@ -1,5 +1,4 @@
-// The pictures the light field forms: each kind of file as its source, and as the page a recipient gets.
-// Drawn on a small canvas; every lit pixel becomes a place for one particle.
+// The two sides of the sheet in the opening scene: each kind of file as its source, and as the page a recipient gets.
 import { SAMPLES } from "@/lib/samples";
 
 export const W = 600, H = 420;
@@ -21,12 +20,7 @@ const type = (g: Pen, s: string, x: number, y: number, px: number, color = WHITE
 };
 const line = (g: Pen, x: number, y: number, w: number, color = SOFT) => { g.fillStyle = color; g.fillRect(x, y, w, 1); };
 const box = (g: Pen, x: number, y: number, w: number, h: number, color = SOFT, r = 8) => { g.strokeStyle = color; g.lineWidth = 1.2; g.beginPath(); g.roundRect(x, y, w, h, r); g.stroke(); };
-// A surface seen as loose points, so what is written on it still reads.
-const mist = (g: Pen, color: string, inside: (x: number, y: number) => number) => {
-  g.fillStyle = color;
-  for (let y = 2; y < H; y += 3) for (let x = 2 + (y % 2); x < W; x += 3) { const a = inside(x, y); if (a > 0) { g.globalAlpha = a; g.fillRect(x, y, 1, 1); } }
-  g.globalAlpha = 1;
-};
+const GROUND: Partial<Record<ShapeKind, string>> = { html: "#26110a", image: "#1c1020" };
 
 const PAGE: Record<ShapeKind, (g: Pen, c: string) => void> = {
   table(g, c) {
@@ -54,23 +48,22 @@ const PAGE: Record<ShapeKind, (g: Pen, c: string) => void> = {
     ["Mua tên miền", "Viết trang hướng dẫn", "Gửi link cho khách xem trước"].forEach((s, i) => { box(g, 42, 302 + i * 34, 18, 18, i ? SOFT : c, 4); if (!i) { g.fillStyle = c; g.fillRect(46, 306, 10, 10); } type(g, s, 74, 318 + i * 34, 18, WHITE, 400); });
   },
   html(g, c) {
-    mist(g, c, () => 0.75);
-    g.clearRect(44, 66, 450, 172); g.clearRect(44, 254, 470, 34);
-    g.fillStyle = WHITE; g.textAlign = "left"; g.font = '700 76px Georgia, serif'; g.fillText("Nhà mới,", 52, 134); g.fillText("mời cơm", 52, 216);
-    type(g, "Trưa chủ nhật, 11 giờ. Có bún chả.", 52, 278, 21, WHITE, 400);
-    g.fillStyle = c; g.beginPath(); g.roundRect(52, 316, 170, 52, 4); g.fill(); g.globalCompositeOperation = "destination-out"; type(g, "Tôi sẽ đến", 137, 349, 20, "#000", 600, "center"); g.globalCompositeOperation = "source-over";
+    g.fillStyle = c; g.textAlign = "left"; g.font = '700 84px Georgia, serif'; g.fillText("Nhà mới,", 48, 128); g.fillText("mời cơm", 48, 218);
+    type(g, "Trưa chủ nhật, 11 giờ. Có bún chả.", 50, 278, 21, "#ffe9dc", 400);
+    g.fillStyle = c; g.beginPath(); g.roundRect(50, 316, 170, 52, 4); g.fill(); type(g, "Tôi sẽ đến", 135, 349, 20, "#26110a", 600, "center");
   },
   json(g, c) {
     type(g, "▾ {5 trường}", 40, 58, 20, SOFT);
     const rows: [number, string, string][] = [[1, "don_hang", '"DH-0142"'], [1, "khach", '"Lan"'], [1, "▾ mon", "[2 mục]"], [2, "0", '"Phở bò" × 2'], [2, "1", '"Trà đá" × 2'], [1, "tong", "130000"], [1, "da_tra", "true"]];
     rows.forEach(([d, k, v], i) => { const y = 104 + i * 43, x = 40 + d * 34; g.fillStyle = "#4a505c"; g.fillRect(x - 16, y - 28, 1, 43); g.fillRect(x - 16, y - 7, 11, 1); type(g, k, x, y, 22, WHITE, 400); type(g, v, 270, y, 22, v.startsWith("[") ? SOFT : c, 500); });
   },
-  image(g, c) {
-    // Sunrise over terraces: made of points already, so it needs no photo.
-    const hill = (x: number, k: number) => 236 + k * 34 + Math.sin(x / (70 - k * 6) + k * 2.1) * (24 - k * 3) + Math.sin(x / 31 + k) * 6;
-    mist(g, c, (x, y) => { const d = Math.hypot(x - 390, y - 176); return y > hill(x, 0) ? 0 : d < 74 ? 0 : Math.max(0, 0.75 - d / 420); });
-    g.fillStyle = "#ffe3c2"; for (let y = 102; y < 250; y += 2) for (let x = 316; x < 464; x += 2) if (Math.hypot(x - 390, y - 176) < 72 && y < hill(x, 0)) g.fillRect(x, y, 1, 1);
-    for (let k = 0; k < 5; k++) for (let x = 0; x < W; x++) { const y = hill(x, k), low = hill(x, k + 1); g.fillStyle = k % 2 ? WHITE : c; g.fillRect(x, y, 1, 2); g.globalAlpha = 0.55 - k * 0.07; for (let v = y + 5 + (x % 3) * 2; v < low; v += 7) if (x % 2) g.fillRect(x, v, 1, 1); g.globalAlpha = 1; }
+  image(g) {
+    // Sunrise over rice terraces, each step of the hill a flat shape.
+    g.fillStyle = "#ffd9a8"; g.beginPath(); g.arc(390, 170, 66, 0, 7); g.fill();
+    ["#ff7ab4", "#d95f9c", "#a94a86", "#77376b", "#4a254b", "#2b1731"].forEach((tint, k) => {
+      const hill = (x: number) => 216 + k * 36 + Math.sin(x / (92 - k * 6) + k * 2.1) * (26 - k * 3) + Math.sin(x / 41 + k) * 5;
+      g.fillStyle = tint; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 4) g.lineTo(x, hill(x)); g.lineTo(W, H); g.fill();
+    });
   },
   code(g, c) {
     const lines = rawOf("code").split("\n");
@@ -80,36 +73,21 @@ const PAGE: Record<ShapeKind, (g: Pen, c: string) => void> = {
 };
 
 function raw(g: Pen, kind: ShapeKind) {
-  const all = rawOf(kind).split("\n").slice(0, 21), step = Math.min(38, 392 / all.length), wide = Math.max(...all.map((l) => l.length));
-  g.font = `400 ${Math.max(14, Math.min(step * 0.7, 940 / Math.min(wide, 62), 24))}px "JetBrains Mono", monospace`; g.textAlign = "left";
-  all.forEach((l, i) => { g.fillStyle = i % 4 === 0 ? WHITE : "#a9b2c2"; g.fillText(l, 14, 28 + i * step); });
+  const all = rawOf(kind).split("\n").slice(0, 21), step = Math.min(36, 384 / all.length), wide = Math.max(...all.map((l) => l.length));
+  g.font = `400 ${Math.max(14, Math.min(step * 0.7, 910 / Math.min(wide, 62), 24))}px "JetBrains Mono", monospace`; g.textAlign = "left";
+  all.forEach((l, i) => { g.fillStyle = i % 4 === 0 ? WHITE : "#a9b2c2"; g.fillText(l, 24, 38 + i * step); });
 }
 
-export type Points = { pos: Float32Array; rgb: Float32Array };
-// `n` places, ordered left to right so the change sweeps across; spare particles drift around the sheet as dust.
-export function pointsOf(shape: Shape, n: number): Points {
-  const [kind, side] = shape.split(":") as [ShapeKind, "raw" | "page"];
-  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-  const g = cv.getContext("2d", { willReadFrequently: true })!;
-  if (side === "raw") raw(g, kind); else { box(g, 1, 1, W - 2, H - 2, LIGHT[kind], 14); PAGE[kind](g, LIGHT[kind]); }
-  const px = g.getImageData(0, 0, W, H).data, lit: number[] = [];
-  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (px[(y * W + x) * 4 + 3] > 70) lit.push(y * W + x);
-  const pos = new Float32Array(n * 3), rgb = new Float32Array(n * 3), used = Math.min(n, lit.length);
-  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  // Slots are interleaved, so any first part of the particles is an even sample of the whole picture.
-  for (let i = 0; i < n; i++) {
-    const rank = (i * STRIDE) % n, j = i * 3;
-    const slot = Math.floor(rank * used / n), spare = Math.floor((rank + 1) * used / n) === slot;
-    if (spare) {
-      const x = rank / n * 2 - 1, a = rnd() * 6.283, r = 0.2 + rnd() * 1.6;
-      pos[j] = x * 2.1; pos[j + 1] = Math.sin(a) * r; pos[j + 2] = Math.cos(a) * r * 0.9;
-      const v = 0.05 + rnd() * 0.16; rgb[j] = v; rgb[j + 1] = v * 1.05; rgb[j + 2] = v * 1.2;
-      continue;
-    }
-    const p = lit[Math.floor((slot + (lit.length > n ? rnd() : 0)) * lit.length / used)], q = p * 4, al = px[q + 3] / 255;
-    pos[j] = ((p % W) / W - 0.5) * 2 * (W / H); pos[j + 1] = 1 - Math.floor(p / W) / H * 2; pos[j + 2] = 0;
-    rgb[j] = px[q] / 255 * al; rgb[j + 1] = px[q + 1] / 255 * al; rgb[j + 2] = px[q + 2] / 255 * al;
-  }
-  return { pos, rgb };
+// The picture for one side of the sheet, drawn `scale` times larger than its 600 by 420 so it stays sharp.
+export function draw(shape: Shape, scale: number): HTMLCanvasElement {
+  const [kind, side] = shape.split(":") as [ShapeKind, "raw" | "page"], page = side === "page";
+  const cv = document.createElement("canvas"); cv.width = W * scale; cv.height = H * scale;
+  const g = cv.getContext("2d")!;
+  g.scale(scale, scale);
+  g.save(); g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, 12); g.clip();
+  g.fillStyle = page ? GROUND[kind] ?? "#101113" : "#0d0d0f"; g.fillRect(0, 0, W, H);
+  if (page) PAGE[kind](g, LIGHT[kind]); else raw(g, kind);
+  g.restore();
+  box(g, 1.5, 1.5, W - 3, H - 3, page ? LIGHT[kind] : "#3a3e47", 12);
+  return cv;
 }
-const STRIDE = 28657; // coprime with the particle counts in use

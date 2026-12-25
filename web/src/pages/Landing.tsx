@@ -57,7 +57,7 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
       <main>
         <section className="relative -mt-14 flex min-h-[max(100svh,680px)] overflow-hidden">
           <Suspense fallback={null}><Stage /></Suspense>
-          <div className="pointer-events-none relative mx-auto flex w-full max-w-[1320px] flex-col px-5 pt-28 pb-24 md:px-10 lg:justify-center lg:pt-14 lg:pb-14 [&_:is(a,p)]:pointer-events-auto">
+          <div className="pointer-events-none relative mx-auto flex w-full max-w-[1320px] flex-col px-5 pt-28 pb-[max(22rem,46svh)] md:px-10 lg:justify-center lg:pt-14 lg:pb-14 [&_:is(a,p)]:pointer-events-auto">
             <h1 className="font-display text-[clamp(2.35rem,5.4vw,5rem)] leading-[1.18] font-light tracking-[-.06em]">Thả file vào,<br />gửi link đi</h1>
             <p className="mt-6 max-w-[25rem] text-lg leading-relaxed text-muted-foreground">Trang HTML, Markdown, bảng CSV hay file React mà AI viết cho bạn. Người nhận bấm link là xem được, không cần tài khoản.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
