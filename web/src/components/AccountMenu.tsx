@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { ChevronDown, FileText, LogOut, MonitorX, Plug } from "lucide-react";
+import { ChevronDown, FileText, Home, LogOut, MonitorX, Plug } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -56,6 +56,7 @@ export function AccountMenu({ me, usage }: { me: Me; usage: { bytes: number; pag
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild><Link to="/ket-noi"><Plug />Kết nối AI và API</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to="/gioi-thieu"><Home />Trang giới thiệu</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><a href="/quy-dinh.html"><FileText />Quy định sử dụng</a></DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={logout}><LogOut />Đăng xuất</DropdownMenuItem>
