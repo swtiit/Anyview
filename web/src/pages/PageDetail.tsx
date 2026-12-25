@@ -195,7 +195,7 @@ function Preview({ page, old, device }: { page: Page; old: Version | null; devic
       ) : (
         <div className={cn("h-full w-full overflow-hidden bg-frame md:rounded md:border md:shadow-sm", device === "phone" && "md:h-[min(100%,844px)] md:w-[390px]")}>
           {/* sandboxed without allow-same-origin: the page cannot reach this app */}
-          <iframe title={`Xem trước ${page.name}`} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads" referrerPolicy="no-referrer" srcDoc={html} className="block size-full border-0 bg-white" />
+          <iframe title={`Xem trước ${page.name}`} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads" referrerPolicy="no-referrer" srcDoc={html} className="block size-full border-0 bg-white scheme-light-dark" />
         </div>
       )}
     </div>

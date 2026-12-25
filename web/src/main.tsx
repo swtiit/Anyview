@@ -7,17 +7,14 @@ import { Crash, reloadOnce } from "@/components/Crash";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
-import { syncColorScheme } from "@/lib/theme";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
-import "@fontsource/be-vietnam-pro/800.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import { toast } from "sonner";
 import App from "./App";
 import "./index.css";
 
-syncColorScheme();
 addEventListener("vite:preloadError", (e) => {
   // Text being written in an open dialog would be lost, so there the person decides when to reload.
   if (document.querySelector("[role=dialog], [role=alertdialog]")) toast.warning("Anyview vừa có bản mới. Chép nội dung đang soạn ra chỗ khác rồi tải lại trang.", { duration: Infinity });

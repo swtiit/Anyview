@@ -16,7 +16,7 @@ export function TopBar({ me, here, usage = me.usage }: { me: Me; here?: string; 
         {here && <Button asChild variant="ghost" size="sm"><Link to="/"><ArrowLeft />Trang của tôi</Link></Button>}
         {me.user.role === "owner" && here !== "Quản trị" && (
           <Button asChild variant="ghost" size="sm">
-            <Link to="/quan-tri"><Shield />Quản trị{me.openReports > 0 && <Badge className="ml-0.5 h-[18px] min-w-[18px] bg-destructive px-1 text-[11px] text-white" aria-label={`${me.openReports} báo cáo chưa xử lý`}>{me.openReports}</Badge>}</Link>
+            <Link to="/quan-tri"><Shield />Quản trị{me.openReports > 0 && <Badge className="ml-0.5 h-[18px] min-w-[18px] bg-destructive px-1 text-[11px] text-destructive-foreground" aria-label={`${me.openReports} báo cáo chưa xử lý`}>{me.openReports}</Badge>}</Link>
           </Button>
         )}
         <AccountMenu me={me} usage={usage} />

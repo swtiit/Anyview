@@ -1,13 +1,11 @@
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
-import { useColorScheme } from "@/lib/theme";
 
-// shadcn's version reads next-themes; Anyview follows the system setting, so it reads that instead.
+// shadcn's version reads next-themes; Anyview only has the dark theme.
 function Toaster(props: ToasterProps) {
-  const scheme = useColorScheme();
   return (
     <Sonner
-      theme={scheme}
+      theme="dark"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

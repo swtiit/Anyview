@@ -4,88 +4,47 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Anyview tokens, mapped onto shadcn/ui's variable names so every component picks them up.
-   After Vietnamese hand-painted shop signs: flat marigold, heavy blue lettering. Marigold is a surface (the start screen,
-   the upload corner), blue is what can be pressed, amber means attention, red only errors and deletion. Each kind of
-   file has its own colour (--kind-*), used for nothing else.
+   One theme, near-black and neutral: the uploaded pages are the only thing on screen with a look of their own. What can be
+   pressed first is white; amber means attention, red only errors and deletion. The one place for colour is the kind of
+   file (--kind-*), always under black text.
    Be Vietnam Pro: full Vietnamese diacritics at small sizes. JetBrains Mono: links are read character by character. */
 :root {
-  --radius: 0.375rem;
-  --background: #f3f5fa;
-  --foreground: #121a36;
-  --card: #ffffff;
-  --card-foreground: #121a36;
-  --popover: #ffffff;
-  --popover-foreground: #121a36;
-  --primary: #1f3fbf;
-  --primary-foreground: #ffffff;
-  --secondary: #e9edf6;
-  --secondary-foreground: #121a36;
-  --muted: #e9edf6;
-  --muted-foreground: #57607c;
-  --accent: #e4e9f5;
-  --accent-foreground: #121a36;
-  --destructive: #b42318;
-  --destructive-foreground: #ffffff;
-  --border: #d6dcea;
-  --input: #b7c0d6;
-  --ring: #1f3fbf;
-  --warn: #8a5300;
-  --warn-soft: #fbf1df;
-  --tint: #e3e9fc;
-  --danger-soft: #fbeae8;
-  --chart-1: #1f3fbf;
-  --chart-2: #9aa4bf;
-  --sidebar: #ffffff;
-  --frame: #ffffff;
-  --sun: #ffc72c;
-  --brand: #14256b;
-  --wall: #ffc72c;
-  --wall-ink: #14256b;
-  --wall-line: #14256b;
-  --wall-cta: #1f3fbf;
-  --wall-cta-ink: #ffffff;
-  --kind-html: #c93a1e;
-  --kind-md: #1f3fbf;
-  --kind-react: #08708a;
-  --kind-table: #1a7443;
-  --kind-json: #8a5200;
-  --kind-image: #b8336f;
-  --kind-code: #4a5473;
-}
-.dark {
   color-scheme: dark; /* native controls: date picker icon, scrollbars */
-  --background: #0f1424;
-  --foreground: #e8ecf8;
-  --card: #171e33;
-  --card-foreground: #e8ecf8;
-  --popover: #171e33;
-  --popover-foreground: #e8ecf8;
-  --primary: #93a9ff;
-  --primary-foreground: #0d1536;
-  --secondary: #212a45;
-  --secondary-foreground: #e8ecf8;
-  --muted: #212a45;
-  --muted-foreground: #9ba6c4;
-  --accent: #263050;
-  --accent-foreground: #e8ecf8;
-  --destructive: #f0786b;
-  --destructive-foreground: #1d0d0b;
-  --border: #2b3554;
-  --input: #46547c;
-  --ring: #93a9ff;
-  --warn: #e6b45c;
-  --warn-soft: #2e2618;
-  --tint: #22305e;
-  --danger-soft: #3a1f1c;
-  --chart-1: #93a9ff;
-  --chart-2: #56618a;
-  --sidebar: #141a2e;
-  --brand: #ffc72c;
-  --wall: #18265f; /* a full screen of marigold is too bright at night: here the lettering carries it */
-  --wall-ink: #ffd35c;
-  --wall-line: #0a1130;
-  --wall-cta: #ffc72c;
-  --wall-cta-ink: #14256b;
+  --radius: 0.5rem;
+  --background: #0a0a0a;
+  --foreground: #ededed;
+  --card: #121212;
+  --card-foreground: #ededed;
+  --popover: #181818;
+  --popover-foreground: #ededed;
+  --primary: #f2f2f2;
+  --primary-foreground: #0a0a0a;
+  --secondary: #1f1f1f;
+  --secondary-foreground: #ededed;
+  --muted: #1f1f1f;
+  --muted-foreground: #a1a1a1;
+  --accent: #242424;
+  --accent-foreground: #ededed;
+  --destructive: #ff7b72;
+  --destructive-foreground: #1a0605;
+  --border: #262626;
+  --input: #686868;
+  --ring: #d4d4d4;
+  --warn: #f0b64a;
+  --warn-soft: #2a2010;
+  --tint: #1f1f1f;
+  --danger-soft: #2e1614;
+  --chart-1: #ededed;
+  --chart-2: #686868;
+  --sidebar: #0a0a0a;
+  --frame: #ffffff;
+  --kind-html: #ff8562;
+  --kind-md: #86a8ff;
+  --kind-react: #55cfe0;
+  --kind-table: #62d08f;
+  --kind-json: #f0b64a;
+  --kind-image: #ff8fbd;
+  --kind-code: #b4b4b4;
 }
 
 @theme inline {
@@ -117,13 +76,6 @@
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-tint: var(--tint);
-  --color-sun: var(--sun);
-  --color-brand: var(--brand);
-  --color-wall: var(--wall);
-  --color-wall-ink: var(--wall-ink);
-  --color-wall-line: var(--wall-line);
-  --color-wall-cta: var(--wall-cta);
-  --color-wall-cta-ink: var(--wall-cta-ink);
   --color-danger-soft: var(--danger-soft);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);

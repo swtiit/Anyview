@@ -102,7 +102,7 @@ export default function UserDetail({ viewOrigin }: { viewOrigin: string }) {
       <Tabs defaultValue={open ? "reports" : "pages"}>
         <TabsList>
           <TabsTrigger value="pages"><Files />Trang ({pages.length})</TabsTrigger>
-          <TabsTrigger value="reports"><Flag />Báo cáo ({reports.length}){open > 0 && <span className="ml-1 rounded-full bg-destructive px-1.5 text-[11px] text-white">{open} chờ</span>}</TabsTrigger>
+          <TabsTrigger value="reports"><Flag />Báo cáo ({reports.length}){open > 0 && <span className="ml-1 rounded-full bg-destructive px-1.5 text-[11px] text-destructive-foreground">{open} chờ</span>}</TabsTrigger>
           <TabsTrigger value="audit"><History />Nhật ký ({audit.length})</TabsTrigger>
         </TabsList>
         <TabsContent value="pages">

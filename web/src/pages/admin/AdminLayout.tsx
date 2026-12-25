@@ -29,7 +29,7 @@ export default function AdminLayout({ me }: { me: Me }) {
               className={({ isActive }) => cn("flex shrink-0 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground", isActive && "bg-accent font-medium text-foreground")}>
               <Icon className="size-4" />{label}
               {count != null && count > 0 && (
-                <span className={cn("ml-auto rounded-full px-1.5 text-xs tabular", alert ? "bg-destructive text-white" : "text-muted-foreground")}>{count}</span>
+                <span className={cn("ml-auto rounded-full px-1.5 text-xs tabular", alert ? "bg-destructive text-destructive-foreground" : "text-muted-foreground")}>{count}</span>
               )}
             </NavLink>
           ))}
