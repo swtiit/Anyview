@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { speak, t } from "../shared/lang.js";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 const TYPES = {
@@ -42,7 +43,7 @@ export function assets(dir, { spa = false } = {}) {
       // for a sign-in server we don't have.
       if (!f && spa && !path.extname(p) && !p.startsWith("/.")) f = files.get((p = "/index.html"));
       if (p === "/") f = files.get("/index.html");
-      if (!f) return new Response("Không tìm thấy.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      if (!f) return new Response(speak(req, () => t("Không tìm thấy.", "Not found.")), { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
       const h = new Headers({ "content-type": f.type, "cache-control": "no-cache", vary: "accept-encoding" });
       for (const [k, v] of rules(p)) h.set(k, v);
       const accept = req.headers.get("accept-encoding") || "";

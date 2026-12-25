@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { num } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 
 export function selectColumn<T>(): ColumnDef<T> {
   return {
@@ -16,13 +17,13 @@ export function selectColumn<T>(): ColumnDef<T> {
     enableSorting: false,
     header: ({ table }) => (
       <Checkbox
-        aria-label="Chọn tất cả trên trang này"
+        aria-label={tr("Chọn tất cả trên trang này", "Select everything on this page")}
         checked={table.getIsAllPageRowsSelected() ? true : table.getIsSomePageRowsSelected() ? "indeterminate" : false}
         onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
       />
     ),
     cell: ({ row }) => (
-      <Checkbox aria-label="Chọn dòng này" checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} onClick={(e) => e.stopPropagation()} />
+      <Checkbox aria-label={tr("Chọn dòng này", "Select this row")} checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} onClick={(e) => e.stopPropagation()} />
     ),
     meta: { className: "w-10" },
   };
@@ -109,8 +110,8 @@ export function DataTable<T>({ columns, data, getRowId, globalFilter, selection,
       {total > pageSize && (
         <div className="flex items-center justify-end gap-3 border-t px-4 py-2 text-sm text-muted-foreground">
           <span className="tabular">{num(pageIndex * pageSize + 1)}–{num(Math.min(total, (pageIndex + 1) * pageSize))} / {num(total)}</span>
-          <Button variant="outline" size="icon-sm" aria-label="Trang trước" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}><ChevronLeft /></Button>
-          <Button variant="outline" size="icon-sm" aria-label="Trang sau" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}><ChevronRight /></Button>
+          <Button variant="outline" size="icon-sm" aria-label={tr("Trang trước", "Previous page")} disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}><ChevronLeft /></Button>
+          <Button variant="outline" size="icon-sm" aria-label={tr("Trang sau", "Next page")} disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}><ChevronRight /></Button>
         </div>
       )}
     </div>

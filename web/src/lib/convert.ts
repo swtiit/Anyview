@@ -1,13 +1,14 @@
 // Turning things that aren't HTML (Markdown, React, tables, JSON, code, pictures) into one HTML page, in the browser.
 // Tests load this file straight into Node, so a relative import here needs its full file name.
 import { prelude, preludeOffset } from "../../../shared/prelude.js";
+import { lang, tr } from "./i18n";
 
 // An error whose message is written for the person, not for the console.
 export class Refusal extends Error {}
 
 export type Kind = "html" | "md" | "react" | "table" | "json" | "image" | "code" | "text";
 export const KIND_NAME: Record<Kind, string> = {
-  html: "HTML", md: "Markdown", react: "React (JSX)", table: "Bảng CSV", json: "JSON", image: "Ảnh", code: "Mã nguồn", text: "Văn bản",
+  html: "HTML", md: "Markdown", react: "React (JSX)", table: tr("Bảng CSV", "CSV table"), json: "JSON", image: tr("Ảnh", "Image"), code: tr("Mã nguồn", "Source code"), text: tr("Văn bản", "Text"),
 };
 const EXT: Record<Kind, string> = {
   html: "html htm", md: "md markdown mdown", react: "jsx tsx", table: "csv tsv", json: "json jsonl ndjson geojson",
@@ -56,7 +57,7 @@ h1{font-size:1rem;margin:0;overflow-wrap:anywhere}header span{color:var(--dim);m
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}#v{overflow:auto;min-height:0}`;
 
 const page = (title: string, css: string, body: string, head = "") =>
-  `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n${head}<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  `<!doctype html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n${head}<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 
 // The original text travels inside the page: the page's own script reads it, the visitor can download it, and "Sửa mã" edits it.
 const source = (kind: Kind, name: string, text: string) =>
@@ -69,9 +70,12 @@ export function sourceOf(html: string): { kind: Kind; name: string; text: string
 }
 export const withoutSource = (html: string) => html.replace(SOURCE, "");
 
-const TOOLS = String.raw`const $=(s)=>document.querySelector(s),src=$("#anyview-source"),text=JSON.parse(src.textContent),nf=new Intl.NumberFormat("vi-VN");
+// Their few words follow the visitor's browser, not the uploader's: the link goes to anyone. The app's own previews set anyviewLang.
+const SPEAK = 'const t=(vi,en)=>(window.anyviewLang?window.anyviewLang==="vi":navigator.languages.some((l)=>/^vi\\b/i.test(l)))?vi:en;';
+const TOOLS = String.raw`${SPEAK}
+const $=(s)=>document.querySelector(s),src=$("#anyview-source"),text=JSON.parse(src.textContent),nf=new Intl.NumberFormat(t("vi-VN","en-GB"));
 const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
-$("#dl").onclick=()=>{const a=make("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+text],{type:"text/plain;charset=utf-8"}));a.download=src.dataset.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};`;
+$("#dl").textContent=t("Tải file gốc","Download original");$("#dl").onclick=()=>{const a=make("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+text],{type:"text/plain;charset=utf-8"}));a.download=src.dataset.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};`;
 const viewer = (kind: Kind, name: string, text: string, css: string, script: string, tools = "") =>
   page(name.split("/").pop()!, `${CSS}\n${BAR}\n${css}`,
     `<header><h1>${esc(name.split("/").pop()!)}</h1><span id="n"></span>${tools}<button id="dl" type="button">Tải file gốc</button></header>\n<div id="v" tabindex="0"></div>\n${source(kind, name, text)}\n<script>\n(()=>{\n${TOOLS}\n${script}\n})();\n</script>`);
@@ -123,7 +127,7 @@ async function pin(spec: string, get: typeof fetch): Promise<string> {
   const pkg = packageOf(spec), rest = spec.slice(pkg.length), url = (v: string) => `https://esm.sh/${v}${rest}?external=react,react-dom`;
   let res: Response;
   try { res = await get(`https://esm.sh/${pkg}?external=react,react-dom`); } catch { return url(pkg); } // offline: whatever is newest when opened
-  if (!res.ok) throw new Refusal(`Không tìm thấy thư viện “${pkg}” mà file này dùng.`);
+  if (!res.ok) throw new Refusal(tr(`Không tìm thấy thư viện “${pkg}” mà file này dùng.`, `Couldn't find the library “${pkg}” this file uses.`));
   return url(/^\/\* esm\.sh - (\S+?@[^\s/]+)/.exec(await res.text())?.[1] ?? pkg);
 }
 
@@ -159,24 +163,24 @@ async function react(name: string, text: string, local: Local, get: typeof fetch
     imports[key] = "about:blank"; // two files importing each other must not loop
     let code: string;
     try { code = transform(src, { transforms: ["jsx", "typescript"], jsxRuntime: "automatic", production: true }).code; }
-    catch (e) { throw new Refusal(`Không đọc được ${file(path)}: ${(e as Error).message.replace(/^Error transforming [^:]*: /, "")}`); }
+    catch (e) { throw new Refusal(tr("Không đọc được ", "Couldn't read ") + `${file(path)}: ${(e as Error).message.replace(/^Error transforming [^:]*: /, "")}`); }
     tailwind ||= TAILWIND.test(code);
     if (/\bReact\./.test(code) && !/\bimport\s+(\*\s+as\s+)?React\b/.test(code)) code = `import * as React from "react";\n${code}`;
     if (entry) {
       own = /\bcreateRoot\s*\(|\bReactDOM\.render\s*\(/.test(code);
       if (!own && !/\bexport\s+default\b|\bas\s+default\b/.test(code)) {
         const main = /\b(?:function|const|class)\s+(App)\b/.exec(code) ?? /\bexport\s+(?:function|const|class)\s+([A-Z]\w*)/.exec(code);
-        if (!main) throw new Refusal(`${file(path)} không có “export default” nên không biết hiện thành phần nào.`);
+        if (!main) throw new Refusal(file(path) + tr(" không có “export default” nên không biết hiện thành phần nào.", " has no “export default”, so there is no telling which component to show."));
         code += `\nexport default ${main[1]};\n`;
       }
     }
     const refs = await moduleRefs(code), names = new Map<string, string>(); // import as written -> import as the page resolves it
     for (const spec of new Set(refs.map((r) => r.spec))) {
       if (/^(https?:|data:)/.test(spec)) continue;
-      if (/^(@\/|~\/|#)/.test(spec)) throw new Refusal(`${file(path)} dùng “${spec}”, file riêng của dự án mà nó được viết cho. Nhờ AI viết lại thành một file .html rồi tải lên.`);
+      if (/^(@\/|~\/|#)/.test(spec)) throw new Refusal(tr(`${file(path)} dùng “${spec}”, file riêng của dự án mà nó được viết cho. Nhờ AI viết lại thành một file .html rồi tải lên.`, `${file(path)} uses “${spec}”, a file private to the project it was written for. Ask an AI to rewrite it as one .html file, then upload that.`));
       if (/^\.{0,2}\//.test(spec)) {
         const hit = await local(spec, path);
-        if (!hit) throw new Refusal(`${file(path)} gọi “${spec}” nhưng file đó chưa được chọn cùng.`);
+        if (!hit) throw new Refusal(tr(`${file(path)} gọi “${spec}” nhưng file đó chưa được chọn cùng.`, `${file(path)} asks for “${spec}”, but that file wasn't chosen with it.`));
         if (hit.css !== undefined) { css.push(hit.css); names.set(spec, CSS_MODULE); }
         else if (hit.code !== undefined) names.set(spec, await add(hit.path, hit.code, false));
         else { imports[`~/${hit.path}`] = js(`export default ${JSON.stringify(hit.url)}`); names.set(spec, `~/${hit.path}`); }
@@ -193,14 +197,16 @@ async function react(name: string, text: string, local: Local, get: typeof fetch
   const app = await add(name, text, true);
   const head = `${tailwind ? '<script src="https://cdn.tailwindcss.com/3.4.17"></script>\n' : ""}${styles.map((u) => `<link rel="stylesheet" href="${esc(u)}">\n`).join("")}<script type="importmap">\n${JSON.stringify({ imports }, null, 1).replace(/</g, "\\u003c")}\n</script>\n`;
   // A library that fails to load would otherwise leave a blank page with the reason hidden in the console.
-  const guard = String.raw`globalThis.process ??= { env: { NODE_ENV: "production" } };
+  const guard = String.raw`${SPEAK}
+globalThis.process ??= { env: { NODE_ENV: "production" } };
 const broke = (why) => setTimeout(() => {
   const root = document.getElementById("root");
   if (root.childElementCount) return;
-  root.innerHTML = '<div style="max-width:36rem;margin:15vh auto;padding:0 1.25rem;font:16px/1.6 system-ui,sans-serif"><p style="font-weight:600;margin:0 0 .5rem">Trang này chưa chạy được</p><pre style="white-space:pre-wrap;margin:0;font-size:13px"></pre></div>';
+  root.innerHTML = '<div style="max-width:36rem;margin:15vh auto;padding:0 1.25rem;font:16px/1.6 system-ui,sans-serif"><p style="font-weight:600;margin:0 0 .5rem"></p><pre style="white-space:pre-wrap;margin:0;font-size:13px"></pre></div>';
+  root.querySelector("p").textContent = t("Trang này chưa chạy được","This page couldn't start");
   root.querySelector("pre").textContent = why;
 }, 50);
-addEventListener("error", (e) => broke(e.message || "Không tải được một thư viện của trang. Kiểm tra mạng rồi tải lại."), true);
+addEventListener("error", (e) => broke(e.message || t("Không tải được một thư viện của trang. Kiểm tra mạng rồi tải lại.","One of the page's libraries couldn't be loaded. Check your connection and reload.")), true);
 addEventListener("unhandledrejection", (e) => broke(String(e.reason?.message || e.reason)));`;
   const start = own ? `import ${JSON.stringify(app)};` : `import App from ${JSON.stringify(app)};\nimport { createElement } from "react";\nimport { createRoot } from "react-dom/client";\ncreateRoot(document.getElementById("root")).render(createElement(App));`;
   return page(base(name), `body{margin:0}\n${css.join("\n").replace(/<\/style/gi, "<\\/style")}`, `<div id="root"></div>\n${source("react", name, text)}\n<script>\n${guard}\n</script>\n<script type="module">\n${start}\n</script>`, head);
@@ -241,36 +247,37 @@ const isNum=cols.map((i)=>{const s=all.slice(0,300).map((r)=>r[i]||"").filter((x
 const dotted=cols.map((i)=>isNum[i]&&isDotted(all.map((r)=>r[i]||"")));
 const fold=(s)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[đĐ]/g,"d").toLowerCase(),coll=new Intl.Collator("vi",{numeric:true});
 let shown=all,at=0,sort=[-1,1],folded;
-const table=make("table"),tr=table.createTHead().insertRow(),body=table.createTBody(),end=make("div"),none=make("div","","Không có dòng nào khớp");none.id="none";
-const marks=cols.map((i)=>{const th=make("th",isNum[i]?"r":""),b=make("button","",(head[i]||"").trim()||"Cột "+(i+1));th.scope="col";b.type="button";b.title="Bấm để sắp xếp";b.onclick=()=>{sort=sort[0]===i?(sort[1]===1?[i,-1]:[-1,1]):[i,1];draw()};th.append(b);tr.append(th);return[th,b,b.textContent]});
+const table=make("table"),tr=table.createTHead().insertRow(),body=table.createTBody(),end=make("div"),none=make("div","",t("Không có dòng nào khớp","No matching rows"));none.id="none";
+const marks=cols.map((i)=>{const th=make("th",isNum[i]?"r":""),b=make("button","",(head[i]||"").trim()||t("Cột ","Column ")+(i+1));th.scope="col";b.type="button";b.title=t("Bấm để sắp xếp","Click to sort");b.onclick=()=>{sort=sort[0]===i?(sort[1]===1?[i,-1]:[-1,1]):[i,1];draw()};th.append(b);tr.append(th);return[th,b,b.textContent]});
 const more=()=>{const f=document.createDocumentFragment();for(const r of shown.slice(at,at+=200)){const t=make("tr");for(const i of cols)t.append(make("td",isNum[i]?"r":"",r[i]||""));f.append(t)}body.append(f)};
 function draw(){
   const q=fold($("#q").value.trim());folded??=all.map((r)=>fold(r.join("\n")));
   shown=q?all.filter((_,i)=>folded[i].includes(q)):[...all];
   const[c,d]=sort;if(c>=0)shown.sort((a,b)=>{const x=a[c]||"",y=b[c]||"";if(!x.trim()||!y.trim())return!x.trim()-!y.trim();return d*(isNum[c]?numberOf(x,dotted[c])-numberOf(y,dotted[c])||0:coll.compare(x,y))});
   marks.forEach(([th,b,t],i)=>{th.ariaSort=i===c?(d===1?"ascending":"descending"):"none";b.textContent=i===c?t+(d===1?" ↑":" ↓"):t});
-  $("#n").textContent=(q?nf.format(shown.length)+" / ":"")+nf.format(all.length)+" dòng";
+  $("#n").textContent=(q?nf.format(shown.length)+" / ":"")+nf.format(all.length)+(all.length===1?t(" dòng"," row"):t(" dòng"," rows"));
   body.textContent="";at=0;none.hidden=shown.length>0;$("#v").scrollTop=0;more();
 }
 $("#v").append(table,none,end);new IntersectionObserver(([e])=>{if(e.isIntersecting&&at<shown.length)more()},{root:$("#v"),rootMargin:"600px"}).observe(end);
-$("#q").oninput=draw;draw();`;
+$("#q").placeholder=$("#q").ariaLabel=t("Lọc dòng","Filter rows");$("#q").oninput=draw;draw();`;
 
 /* ---------- JSON ---------- */
 const JSON_CSS = `#v{padding:.75rem 1rem 3rem;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}details>div{padding-left:1.35rem}summary{cursor:pointer}summary:hover,.l:hover{background:var(--soft)}.l{padding-left:1.05rem;overflow-wrap:anywhere;white-space:pre-wrap}
 .k{color:var(--dim)}.s{color:var(--accent)}.n,.b{color:#8a5300}@media(prefers-color-scheme:dark){.n,.b{color:#e6b45c}}.c{color:var(--dim)}#v button{margin:.25rem 0 .5rem 1.05rem;font:inherit;padding:.1rem .6rem;min-height:0}`;
 const JSON_APP = String.raw`
+const count=(n,list)=>nf.format(n)+(list?n===1?t(" mục"," item"):t(" mục"," items"):n===1?t(" trường"," field"):t(" trường"," fields"));
 let data;try{data=JSON.parse(text)}catch{data=text.trim().split("\n").filter((l)=>l.trim()).map((l)=>JSON.parse(l))}
 function node(k,v,depth){
   const key=()=>k===null?[]:[make("span","k",typeof k==="number"?k:JSON.stringify(k)),": "];
   if(v===null||typeof v!=="object"){const l=make("div","l");l.append(...key(),make("span",v===null||typeof v==="boolean"?"b":typeof v==="number"?"n":"s",JSON.stringify(v)));return l}
   const list=Array.isArray(v),keys=list?null:Object.keys(v),n=list?v.length:keys.length,d=make("details"),s=make("summary"),box=make("div");
-  s.append(...key(),make("span","c",list?"["+nf.format(n)+" mục]":"{"+nf.format(n)+" trường}"));d.append(s,box);
-  let at=0;const more=()=>{const end=Math.min(n,at+300);for(;at<end;at++)box.append(node(list?at:keys[at],v[list?at:keys[at]],depth+1));if(at<n){const b=make("button","","Hiện thêm, còn "+nf.format(n-at));b.type="button";b.onclick=()=>{b.remove();more()};box.append(b)}};
+  s.append(...key(),make("span","c",list?"["+count(n,1)+"]":"{"+count(n)+"}"));d.append(s,box);
+  let at=0;const more=()=>{const end=Math.min(n,at+300);for(;at<end;at++)box.append(node(list?at:keys[at],v[list?at:keys[at]],depth+1));if(at<n){const b=make("button","",t("Hiện thêm, còn ","Show more, remaining: ")+nf.format(n-at));b.type="button";b.onclick=()=>{b.remove();more()};box.append(b)}};
   d.ontoggle=()=>{if(d.open&&!at)more()};if(depth<2&&n<=100||!depth){d.open=true;more()}
   return d;
 }
 $("#v").append(node(null,data,0));
-$("#n").textContent=Array.isArray(data)?nf.format(data.length)+" mục":data&&typeof data==="object"?nf.format(Object.keys(data).length)+" trường":"";`;
+$("#n").textContent=Array.isArray(data)?count(data.length,1):data&&typeof data==="object"?count(Object.keys(data).length):"";`;
 const isJson = (t: string) => {
   try { JSON.parse(t); return true; } catch { /* maybe one value per line */ }
   try { const lines = t.trim().split("\n").filter((l) => l.trim()); lines.forEach((l) => JSON.parse(l)); return lines.length > 1; } catch { return false; }
@@ -278,7 +285,7 @@ const isJson = (t: string) => {
 
 /* ---------- code ---------- */
 const CODE_CSS = `#v{display:grid;grid-template-columns:auto 1fr;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}#v pre{margin:0;padding:.75rem 1rem 3rem;font:inherit}#v pre:first-child{position:sticky;left:0;text-align:right;color:var(--dim);background:var(--soft);border-right:1px solid var(--line);user-select:none;-webkit-user-select:none}`;
-const CODE_APP = String.raw`const lines=text.replace(/\n$/,"").split("\n").length;$("#v").append(make("pre","",Array.from({length:lines},(_,i)=>i+1).join("\n")),make("pre","",text));$("#v").firstChild.ariaHidden="true";$("#n").textContent=nf.format(lines)+" dòng";`;
+const CODE_APP = String.raw`const lines=text.replace(/\n$/,"").split("\n").length;$("#v").append(make("pre","",Array.from({length:lines},(_,i)=>i+1).join("\n")),make("pre","",text));$("#v").firstChild.ariaHidden="true";$("#n").textContent=nf.format(lines)+(lines===1?t(" dòng"," line"):t(" dòng"," lines"));`;
 
 /* ---------- pictures ---------- */
 export function gallery(title: string, pics: { name: string; url: string }[]) {
@@ -347,7 +354,7 @@ export function site(pages: { path: string; html: string }[], start: string) {
   });
   const first = ready.find(([p]) => p === start)![1], title = /<title[^>]*>([^<]*)</i.exec(first)?.[1].trim() || base(start);
   const rest = JSON.stringify(Object.fromEntries(ready.filter(([p]) => p !== start))).replace(/</g, "\\u003c");
-  return `<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style>\n</head>\n<body>\n<iframe data-start="${esc(start)}" title="${title.replace(/"/g, "&#34;")}" srcdoc="${first.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></iframe>\n<script type="application/json" id="anyview-pages">${rest}</script>\n<script>\n${SHELL}\n</script>\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style>\n</head>\n<body>\n<iframe data-start="${esc(start)}" title="${title.replace(/"/g, "&#34;")}" srcdoc="${first.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></iframe>\n<script type="application/json" id="anyview-pages">${rest}</script>\n<script>\n${SHELL}\n</script>\n</body>\n</html>\n`;
 }
 
 /* ---------- one entrance ---------- */

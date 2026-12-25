@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useConfirm } from "@/components/confirm";
 import { KIND_NAME, sniff, type Kind } from "@/lib/convert";
 import { size } from "@/lib/format";
+import { tr } from "@/lib/i18n";
 
 export type SourceJob = {
   title: string;
@@ -33,20 +34,20 @@ export function SourceDialog({ job, onClose }: { job: SourceJob | null; onClose:
 
   const close = async () => {
     if (busy) return;
-    if (job && text !== job.initial && text.trim() && (await confirm({ title: "Bỏ phần đang sửa?", description: "Nội dung bạn vừa nhập chưa được lưu.", confirmLabel: "Bỏ", destructive: true })) === false) return;
+    if (job && text !== job.initial && text.trim() && (await confirm({ title: tr("Bỏ phần đang sửa?", "Discard your changes?"), description: tr("Nội dung bạn vừa nhập chưa được lưu.", "What you just typed hasn't been saved."), confirmLabel: tr("Bỏ", "Discard"), destructive: true })) === false) return;
     onClose();
   };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || !job) return;
-    if (!text.trim()) return setErr("Chưa có nội dung nào.");
+    if (!text.trim()) return setErr(tr("Chưa có nội dung nào.", "There's nothing here yet."));
     if (job.kind && text === job.initial) return onClose();
     const now = sniff(text), k = job.kind ?? picked ?? now.kind;
-    if (k === "html" && !/<[a-z!]/i.test(text)) return setErr("Đây chưa phải mã HTML: không thấy thẻ nào, ví dụ <h1> hay <p>.");
+    if (k === "html" && !/<[a-z!]/i.test(text)) return setErr(tr("Đây chưa phải mã HTML: không thấy thẻ nào, ví dụ <h1> hay <p>.", "This isn't HTML yet: there are no tags in it, such as <h1> or <p>."));
     setBusy(true);
     setErr("");
     // The ``` fence around a copied answer comes off, unless the person says it is Markdown they want to show.
-    const wrong = await job.save(job.kind || (picked === "md" && now.kind !== "md") ? text : now.text, k).catch(() => "Có lỗi khi lưu. Thử lại sau.");
+    const wrong = await job.save(job.kind || (picked === "md" && now.kind !== "md") ? text : now.text, k).catch(() => tr("Có lỗi khi lưu. Thử lại sau.", "Something went wrong while saving. Try again in a moment."));
     setBusy(false);
     if (wrong) setErr(wrong); else onClose();
   };
@@ -60,8 +61,8 @@ export function SourceDialog({ job, onClose }: { job: SourceJob | null; onClose:
             <DialogDescription>{job?.description}</DialogDescription>
           </DialogHeader>
           <div className="grid min-w-0 gap-2">
-            <Label htmlFor="src" className="sr-only">Nội dung</Label>
-            <textarea id="src" autoFocus value={text} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" placeholder="Dán vào đây"
+            <Label htmlFor="src" className="sr-only">{tr("Nội dung", "Content")}</Label>
+            <textarea id="src" autoFocus value={text} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" placeholder={tr("Dán vào đây", "Paste here")}
               aria-invalid={!!err} aria-describedby="src-note" onChange={(e) => { setText(e.target.value); setErr(""); }}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }}
               className="h-[min(52dvh,520px)] w-full resize-none rounded-md border border-input bg-background p-3 font-mono text-base leading-6 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-[13px] md:leading-5" />
@@ -69,11 +70,11 @@ export function SourceDialog({ job, onClose }: { job: SourceJob | null; onClose:
               <p id="src-note" className="min-w-0 flex-1 text-muted-foreground">
                 {err ? <span role="alert" className="flex gap-1.5 text-destructive"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 break-words">{err}</span></span>
                   : text ? <span className="tabular">{size(new Blob([seen]).size)}</span>
-                  : "Ví dụ câu trả lời của ChatGPT, Claude, hay một bảng chép từ Excel."}
+                  : tr("Ví dụ câu trả lời của ChatGPT, Claude, hay một bảng chép từ Excel.", "For example an answer from ChatGPT or Claude, or a table copied from Excel.")}
               </p>
               {!job?.kind && text.trim() && (
                 <div className="flex shrink-0 items-center gap-2">
-                  <Label htmlFor="src-kind" className="font-normal text-muted-foreground">{picked ? "Loại" : "Nhận ra là"}</Label>
+                  <Label htmlFor="src-kind" className="font-normal text-muted-foreground">{picked ? tr("Loại", "Type") : tr("Nhận ra là", "Detected as")}</Label>
                   <Select value={kind} onValueChange={(v) => { setPicked(v as Kind); setErr(""); }}>
                     <SelectTrigger id="src-kind" size="sm" className="h-8 text-[13px]"><SelectValue /></SelectTrigger>
                     <SelectContent>{KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_NAME[k]}</SelectItem>)}</SelectContent>
@@ -83,8 +84,8 @@ export function SourceDialog({ job, onClose }: { job: SourceJob | null; onClose:
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={close}>Huỷ</Button>
-            <Button disabled={busy}>{busy ? "Đang lưu…" : job?.saveLabel}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={close}>{tr("Huỷ", "Cancel")}</Button>
+            <Button disabled={busy}>{busy ? tr("Đang lưu…", "Saving…") : job?.saveLabel}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

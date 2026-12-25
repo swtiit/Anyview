@@ -2,6 +2,7 @@
 // No sessions and no streams: every POST carries one message and gets one JSON answer. Speaks the 2026-07-28 protocol,
 // where each request describes itself, and the three before it, which open with `initialize`.
 import { securityHeaders } from "../../shared/lib.js";
+import { t } from "../../shared/lang.js";
 
 const MODERN = "2026-07-28", LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"], VERSIONS = [MODERN, ...LEGACY];
 const META = "io.modelcontextprotocol/";
@@ -9,10 +10,11 @@ const SERVER = { name: "anyview", title: "Anyview", version: "1.0.0" };
 const GUIDE = "Publishes HTML pages and returns a link anyone can open, no account needed. To change a page that is already published, call get_page, edit its HTML, then publish_page with the same id: the link stays the same.";
 const READ_MAX = 400_000; // characters; a longer page would only flood the agent's context
 
+const listed = () => TOOLS.map((x) => ({ ...x, title: t(...x.title) }));
 const TOOLS = [
   {
     name: "publish_page",
-    title: "Đăng trang",
+    title: ["Đăng trang", "Publish page"],
     description: "Publish an HTML page and get its public link. Pass one complete HTML document with styles, scripts and images inline or loaded from full https:// addresses; relative paths don't work. The page runs in a sandbox: no cookies, and localStorage is emptied on reload. Pass `id` to replace the file behind an existing link instead; the previous file is kept in the page's history.",
     inputSchema: {
       type: "object",
@@ -28,14 +30,14 @@ const TOOLS = [
   },
   {
     name: "list_pages",
-    title: "Danh sách trang",
+    title: ["Danh sách trang", "List pages"],
     description: "List the person's published pages, newest first, with their ids, links and view counts.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
     name: "get_page",
-    title: "Đọc trang",
+    title: ["Đọc trang", "Read page"],
     description: "Read one of the person's pages: its details and its current HTML.",
     inputSchema: { type: "object", properties: { id: { type: "string", description: "Id of the page, the last part of its link." } }, required: ["id"], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -49,17 +51,17 @@ const error = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null, er
 
 // `who` finds the person behind the key; `tools` are the app's own functions, with all its checks and limits.
 export async function mcp(req, url, who, tools) {
-  if (req.method !== "POST") return reply({ error: "Địa chỉ này chỉ nhận POST của giao thức MCP." }, 405, { allow: "POST" });
+  if (req.method !== "POST") return reply({ error: t("Địa chỉ này chỉ nhận POST của giao thức MCP.", "This address only takes POST requests of the MCP protocol.") }, 405, { allow: "POST" });
   const origin = req.headers.get("origin"); // agents don't send one; a web page that does is up to something
-  if (origin !== null && origin !== url.origin) return reply({ error: "Origin không được phép." }, 403);
+  if (origin !== null && origin !== url.origin) return reply({ error: t("Origin không được phép.", "This origin isn't allowed.") }, 403);
   // Never the cookie, or any page on a sibling address could publish as whoever is signed in.
   const user = req.headers.has("authorization") ? await who() : null;
-  if (!user?.viaKey) return reply({ error: `Thiếu khoá API, hoặc khoá không đúng. Tạo khoá ở ${url.origin}/ket-noi` }, 401, { "www-authenticate": "Bearer" });
-  if (user.banned_at) return reply({ error: "Tài khoản đã bị khoá." }, 403);
+  if (!user?.viaKey) return reply({ error: t(`Thiếu khoá API, hoặc khoá không đúng. Tạo khoá ở ${url.origin}/ket-noi`, `The API key is missing or wrong. Create one at ${url.origin}/ket-noi`) }, 401, { "www-authenticate": "Bearer" });
+  if (user.banned_at) return reply({ error: t("Tài khoản đã bị khoá.", "This account is suspended.") }, 403);
 
   let msg;
   try { msg = await req.json(); } catch (e) {
-    return e.status === 413 ? reply({ error: "Yêu cầu vượt giới hạn 3 MB." }, 413) : reply(error(null, -32700, "Parse error"), 400);
+    return e.status === 413 ? reply({ error: t("Yêu cầu vượt giới hạn 3 MB.", "The request is over the 3 MB limit.") }, 413) : reply(error(null, -32700, "Parse error"), 400);
   }
   const head = req.headers.get("mcp-protocol-version");
   if (Array.isArray(msg) && msg.length && msg.length <= 20 && (head === null || head === "2025-03-26")) { // the only version with batches
@@ -94,7 +96,7 @@ async function modern(req, msg, asked, head, user, tools) {
   if (method === "server/discover") {
     return complete({ supportedVersions: VERSIONS, capabilities: { tools: {} }, instructions: GUIDE, ttlMs: 3600_000, cacheScope: "public", _meta: { [`${META}serverInfo`]: SERVER } });
   }
-  if (method === "tools/list") return complete({ tools: TOOLS, ttlMs: 3600_000, cacheScope: "public" });
+  if (method === "tools/list") return complete({ tools: listed(), ttlMs: 3600_000, cacheScope: "private" });
   if (method === "tools/call") {
     const out = await run(params, user, tools);
     return out ? complete(out) : bad(-32602, `Unknown tool: ${params.name}`);
@@ -118,7 +120,7 @@ async function legacy(msg, user, tools) {
     return done(id, { protocolVersion, capabilities: { tools: {} }, serverInfo: SERVER, instructions: GUIDE });
   }
   if (method === "ping") return done(id, {});
-  if (method === "tools/list") return done(id, { tools: TOOLS });
+  if (method === "tools/list") return done(id, { tools: listed() });
   if (method === "tools/call") {
     const out = await run(params, user, tools);
     return out ? done(id, out) : error(id, -32602, `Unknown tool: ${params?.name}`);
@@ -129,7 +131,7 @@ async function legacy(msg, user, tools) {
 /* ---------- the tools ---------- */
 const say = (...parts) => ({ content: parts.map((p) => ({ type: "text", text: typeof p === "string" ? p : JSON.stringify(p) })) });
 const wrong = (text) => ({ ...say(text), isError: true }); // the model sees this and can correct itself
-const when = (t) => (t ? new Date(t).toISOString() : null);
+const when = (ms) => (ms ? new Date(ms).toISOString() : null);
 const brief = (p) => ({
   id: p.id, name: p.name, url: p.url, bytes: p.size, version: p.version, views: p.views, createdAt: when(p.createdAt), updatedAt: when(p.updatedAt),
   ...(p.hasPass && { password: true }), ...(p.expiresAt && { expiresAt: when(p.expiresAt) }), ...(p.hidden && { takenDown: true }),
@@ -137,7 +139,7 @@ const brief = (p) => ({
 
 async function run(params, user, tools) {
   const args = params?.arguments ?? {};
-  if (!TOOLS.some((t) => t.name === params?.name)) return null;
+  if (!TOOLS.some((x) => x.name === params?.name)) return null;
   if (!(await tools.allow(user))) return wrong("Too many calls. Wait a few minutes.");
   if (params.name === "list_pages") return say((await tools.list(user)).map(brief));
   if (args.id !== undefined && typeof args.id !== "string") return wrong("`id` must be a string.");

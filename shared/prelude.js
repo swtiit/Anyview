@@ -2,7 +2,7 @@
 // localStorage or document.cookie throws and stops the page's own script. This script goes in right after the
 // doctype and swaps in versions that live in memory, so such pages still work; what they store is gone on reload.
 // The app's preview uses it too, so preview and shared link behave the same.
-export const PRELUDE_VERSION = 2; // part of the viewer's ETag: bump when the output below changes
+export const PRELUDE_VERSION = 3; // part of the viewer's ETag: bump when the output below changes
 
 // Kept as text, not as functions: bundlers rewrite function bodies (wrangler adds __name helpers) and the page has none of those.
 const BOOT = String.raw`function boot() {
@@ -50,9 +50,12 @@ const REPORT = String.raw`function report(href) {
     const host = document.createElement("div");
     host.style.cssText = "all:initial;position:fixed;right:6px;bottom:6px;z-index:2147483647";
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = '<style>div{display:flex;align-items:center;background:rgba(18,18,18,.9);border:1px solid #5e5e5e;border-radius:14px;font:500 11px/1 system-ui,sans-serif;opacity:.85}a,button{all:unset;box-sizing:border-box;color:#ededed;cursor:pointer;padding:7px 4px 7px 10px}button{padding:7px 10px 7px 4px;font-size:13px}a:focus-visible,button:focus-visible{outline:2px solid #d4d4d4;border-radius:12px}@media print{div{display:none}}</style><div><a target="_blank" rel="noopener nofollow">Báo vi phạm</a><button type="button" aria-label="Ẩn nút báo vi phạm">×</button></div>';
-    root.querySelector("a").href = href;
-    root.querySelector("button").onclick = () => host.remove();
+    root.innerHTML = '<style>div{display:flex;align-items:center;background:rgba(18,18,18,.9);border:1px solid #5e5e5e;border-radius:14px;font:500 11px/1 system-ui,sans-serif;opacity:.85}a,button{all:unset;box-sizing:border-box;color:#ededed;cursor:pointer;padding:7px 4px 7px 10px}button{padding:7px 10px 7px 4px;font-size:13px}a:focus-visible,button:focus-visible{outline:2px solid #d4d4d4;border-radius:12px}@media print{div{display:none}}</style><div><a target="_blank" rel="noopener nofollow"></a><button type="button" >×</button></div>';
+    const vi = navigator.languages.some((l) => /^vi\b/i.test(l)), link = root.querySelector("a"), close = root.querySelector("button");
+    link.href = href;
+    link.textContent = vi ? "Báo vi phạm" : "Report abuse";
+    close.ariaLabel = vi ? "Ẩn nút báo vi phạm" : "Hide the report button";
+    close.onclick = () => host.remove();
     document.body.append(host);
   });
 }`;

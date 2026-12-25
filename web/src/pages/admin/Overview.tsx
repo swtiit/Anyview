@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { ago, num, size } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "./shared";
+import { many, tr } from "@/lib/i18n";
 
 type Stats = {
   totals: { users: number; banned: number; pages: number; bytes: number; history: number; hidden: number; open_reports: number; reported_pages: number; users_30d: number; pages_30d: number };
@@ -21,9 +22,9 @@ type Stats = {
   recentReports: { page_id: string; page_name: string | null; owner_email: string | null; n: number; last_at: number }[];
 };
 const SERIES = {
-  pages: { label: "Trang mới", title: "Trang mới mỗi ngày" },
-  uploads: { label: "Lượt tải lên", title: "Lượt tải lên mỗi ngày (cả thay file)" },
-  signups: { label: "Tài khoản mới", title: "Tài khoản mới mỗi ngày" },
+  pages: { label: tr("Trang mới", "New pages"), title: tr("Trang mới mỗi ngày", "New pages per day") },
+  uploads: { label: tr("Lượt tải lên", "Uploads"), title: tr("Lượt tải lên mỗi ngày (cả thay file)", "Uploads per day (replaced files included)") },
+  signups: { label: tr("Tài khoản mới", "New accounts"), title: tr("Tài khoản mới mỗi ngày", "New accounts per day") },
 } as const;
 
 // Last 30 days in Vietnam time, zero-filled so quiet days still show as gaps.
@@ -55,21 +56,21 @@ export default function Overview() {
   const data = useMemo(() => (q.data ? last30(q.data.series[series]) : []), [q.data, series]);
   const chartConfig = { n: { label: SERIES[series].label, color: "var(--chart-1)" } } satisfies ChartConfig;
 
-  if (q.isError) return <ErrorState title="Không tải được số liệu" error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isError) return <ErrorState title={tr("Không tải được số liệu", "Couldn't load the figures")} error={q.error} onRetry={() => q.refetch()} />;
   const t = q.data?.totals;
   const total30 = data.reduce((s, d) => s + d.n, 0);
 
   return (
     <>
-      <PageHeader title="Tổng quan" desc="Số liệu toàn bộ Anyview, cập nhật mỗi lần mở trang." />
+      <PageHeader title={tr("Tổng quan", "Overview")} desc={tr("Số liệu toàn bộ Anyview, cập nhật mỗi lần mở trang.", "Figures for all of Anyview, refreshed each time you open this page.")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {!t ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[112px] rounded-xl" />) : (<>
-          <Stat to="/quan-tri/bao-cao" label="Báo cáo chờ xử lý" value={num(t.open_reports)} alert={t.open_reports > 0}
-            sub={t.open_reports ? `về ${t.reported_pages} trang` : "Không có gì cần xử lý"} />
-          <Stat to="/quan-tri/tai-khoan" label="Tài khoản" value={num(t.users)} sub={`+${num(t.users_30d)} trong 30 ngày${t.banned ? ` · ${t.banned} đã khoá` : ""}`} />
-          <Stat to="/quan-tri/trang" label="Trang" value={num(t.pages)} sub={`+${num(t.pages_30d)} trong 30 ngày${t.hidden ? ` · ${t.hidden} đã gỡ` : ""}`} />
-          <Stat label="Dung lượng" value={size(t.bytes)} sub={`${((t.bytes / q.data!.quota) * 100).toFixed(t.bytes / q.data!.quota < 0.01 ? 2 : 1)}% của ${size(q.data!.quota)}${t.history ? ` · thêm ${size(t.history)} bản trước` : ""}`}>
-            <Progress value={(t.bytes / q.data!.quota) * 100} className="mt-2 h-1.5" aria-label="Dung lượng đã dùng" />
+          <Stat to="/quan-tri/bao-cao" label={tr("Báo cáo chờ xử lý", "Open reports")} value={num(t.open_reports)} alert={t.open_reports > 0}
+            sub={t.open_reports ? tr(`về ${t.reported_pages} trang`, `about ${t.reported_pages} ${many(t.reported_pages, "page", "pages")}`) : tr("Không có gì cần xử lý", "Nothing to deal with")} />
+          <Stat to="/quan-tri/tai-khoan" label={tr("Tài khoản", "Accounts")} value={num(t.users)} sub={tr(`+${num(t.users_30d)} trong 30 ngày${t.banned ? ` · ${t.banned} đã khoá` : ""}`, `+${num(t.users_30d)} in 30 days${t.banned ? tr(` · ${t.banned} đã khoá`, ` · ${t.banned} suspended`) : ""}`)} />
+          <Stat to="/quan-tri/trang" label={tr("Trang", "Pages")} value={num(t.pages)} sub={tr(`+${num(t.pages_30d)} trong 30 ngày${t.hidden ? ` · ${t.hidden} đã gỡ` : ""}`, `+${num(t.pages_30d)} in 30 days${t.hidden ? tr(` · ${t.hidden} đã gỡ`, ` · ${t.hidden} taken down`) : ""}`)} />
+          <Stat label={tr("Dung lượng", "Storage")} value={size(t.bytes)} sub={tr(`${((t.bytes / q.data!.quota) * 100).toFixed(t.bytes / q.data!.quota < 0.01 ? 2 : 1)}% của ${size(q.data!.quota)}${t.history ? ` · thêm ${size(t.history)} bản trước` : ""}`, `${((t.bytes / q.data!.quota) * 100).toFixed(t.bytes / q.data!.quota < 0.01 ? 2 : 1)}% of ${size(q.data!.quota)}${t.history ? tr(` · thêm ${size(t.history)} bản trước`, ` · plus ${size(t.history)} of earlier versions`) : ""}`)}>
+            <Progress value={(t.bytes / q.data!.quota) * 100} className="mt-2 h-1.5" aria-label={tr("Dung lượng đã dùng", "Storage used")} />
           </Stat>
         </>)}
       </div>
@@ -78,9 +79,9 @@ export default function Overview() {
         <CardHeader className="flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <CardTitle className="text-[15px]">{SERIES[series].title}</CardTitle>
-            <p className="text-[13px] text-muted-foreground tabular">{num(total30)} trong 30 ngày qua</p>
+            <p className="text-[13px] text-muted-foreground tabular">{num(total30)}{tr(" trong 30 ngày qua", " in the last 30 days")}</p>
           </div>
-          <div className="flex rounded-md border p-0.5" role="group" aria-label="Chọn số liệu">
+          <div className="flex rounded-md border p-0.5" role="group" aria-label={tr("Chọn số liệu", "Choose a figure")}>
             {(Object.keys(SERIES) as (keyof typeof SERIES)[]).map((k) => (
               <button key={k} aria-pressed={series === k} onClick={() => setSeries(k)}
                 className={cn("rounded px-2.5 py-1 text-xs text-muted-foreground", series === k && "bg-foreground text-background")}>{SERIES[k].label}</button>
@@ -104,24 +105,24 @@ export default function Overview() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card className="gap-0 py-0">
-          <CardHeader className="flex items-center border-b py-3"><CardTitle className="text-[15px]">Trang bị báo gần đây</CardTitle><Link to="/quan-tri/bao-cao" className="ml-auto text-[13px] text-muted-foreground hover:text-foreground">Xem tất cả</Link></CardHeader>
-          {!q.data ? <div className="p-4"><Skeleton className="h-24" /></div> : !q.data.recentReports.length ? <EmptyState icon={Flag} title="Không có báo cáo nào">Khi người xem bấm “Báo vi phạm”, trang đó sẽ hiện ở đây.</EmptyState> : (
+          <CardHeader className="flex items-center border-b py-3"><CardTitle className="text-[15px]">{tr("Trang bị báo gần đây", "Recently reported pages")}</CardTitle><Link to="/quan-tri/bao-cao" className="ml-auto text-[13px] text-muted-foreground hover:text-foreground">{tr("Xem tất cả", "Show all")}</Link></CardHeader>
+          {!q.data ? <div className="p-4"><Skeleton className="h-24" /></div> : !q.data.recentReports.length ? <EmptyState icon={Flag} title={tr("Không có báo cáo nào", "No reports")}>{tr("Khi người xem bấm “Báo vi phạm”, trang đó sẽ hiện ở đây.", "When a viewer presses “Report abuse”, the page appears here.")}</EmptyState> : (
             <ul>{q.data.recentReports.map((r) => (
               <li key={r.page_id} className="flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-0">
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.page_name || r.page_id}</span><span className="text-xs text-muted-foreground">{r.owner_email} · {ago(r.last_at)}</span></span>
-                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs text-destructive tabular">{r.n} báo cáo</span>
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs text-destructive tabular">{r.n}{tr(" báo cáo", ` ${many(r.n, "report", "reports")}`)}</span>
               </li>
             ))}</ul>
           )}
         </Card>
         <Card className="gap-0 py-0">
-          <CardHeader className="flex items-center border-b py-3"><CardTitle className="text-[15px]">Tài khoản mới</CardTitle><Link to="/quan-tri/tai-khoan" className="ml-auto text-[13px] text-muted-foreground hover:text-foreground">Xem tất cả</Link></CardHeader>
+          <CardHeader className="flex items-center border-b py-3"><CardTitle className="text-[15px]">{tr("Tài khoản mới", "New accounts")}</CardTitle><Link to="/quan-tri/tai-khoan" className="ml-auto text-[13px] text-muted-foreground hover:text-foreground">{tr("Xem tất cả", "Show all")}</Link></CardHeader>
           {!q.data ? <div className="p-4"><Skeleton className="h-24" /></div> : (
             <ul>{q.data.recentUsers.map((u) => (
               <li key={u.id}>
                 <Link to={`/quan-tri/tai-khoan/${u.id}`} className="flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-0 hover:bg-accent">
-                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{u.email}</span><span className="text-xs text-muted-foreground">Đăng ký {ago(u.created_at)}</span></span>
-                  <span className="text-xs text-muted-foreground tabular">{u.pages} trang</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium">{u.email}</span><span className="text-xs text-muted-foreground">{tr("Đăng ký ", "Signed up ")}{ago(u.created_at)}</span></span>
+                  <span className="text-xs text-muted-foreground tabular">{u.pages}{tr(" trang", ` ${many(u.pages, "page", "pages")}`)}</span>
                 </Link>
               </li>
             ))}</ul>

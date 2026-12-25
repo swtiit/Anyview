@@ -5,6 +5,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { tr } from "@/lib/i18n";
 
 type Ask = {
   title: string;
@@ -48,7 +49,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Huỷ</AlertDialogCancel>
+            <AlertDialogCancel>{tr("Huỷ", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant={ask?.destructive ? "destructive" : "default"}
               onClick={() => close(reason.trim())}

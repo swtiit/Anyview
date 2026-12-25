@@ -1,5 +1,6 @@
 // Password screen: hash in the browser (PBKDF2 is too slow for the worker's 10 ms CPU budget), send only the result.
 (() => {
+  const t = (vi, en) => (document.documentElement.lang === "en" ? en : vi);
   const form = document.getElementById("gf");
   const input = document.getElementById("gpw"), err = document.getElementById("gErr"), btn = document.getElementById("gBtn");
   const { id, salt, iter } = form.dataset;
@@ -20,7 +21,7 @@
   document.querySelector(".pw .toggle").addEventListener("click", (e) => {
     const show = input.type === "password";
     input.type = show ? "text" : "password";
-    e.currentTarget.textContent = show ? "Ẩn" : "Hiện";
+    e.currentTarget.textContent = show ? t("Ẩn", "Hide") : t("Hiện", "Show");
     e.currentTarget.setAttribute("aria-pressed", show);
     input.focus();
   });
@@ -30,16 +31,16 @@
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!input.value) return fail("Nhập mật khẩu để xem trang.");
-    btn.disabled = true; btn.textContent = "Đang kiểm tra…";
+    if (!input.value) return fail(t("Nhập mật khẩu để xem trang.", "Enter the password to see the page."));
+    btn.disabled = true; btn.textContent = t("Đang kiểm tra…", "Checking…");
     try {
       const res = await fetch(`/${id}/mat-khau`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ proof: await proofOf(input.value) }) });
       if (res.ok) return location.reload();
       const data = await res.json().catch(() => ({}));
-      fail(data.error || "Chưa kiểm tra được mật khẩu. Thử lại sau.");
+      fail(data.error || t("Chưa kiểm tra được mật khẩu. Thử lại sau.", "Couldn't check the password. Try again in a moment."));
     } catch {
-      fail("Không kết nối được. Kiểm tra mạng rồi thử lại.");
+      fail(t("Không kết nối được. Kiểm tra mạng rồi thử lại.", "Can't connect. Check your network and try again."));
     }
-    btn.disabled = false; btn.textContent = "Xem trang";
+    btn.disabled = false; btn.textContent = t("Xem trang", "View page");
   });
 })();

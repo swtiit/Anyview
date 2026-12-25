@@ -17,10 +17,11 @@ import "@fontsource/jetbrains-mono/vietnamese-400.css";
 import { toast } from "sonner";
 import App from "./App";
 import "./index.css";
+import { tr } from "@/lib/i18n";
 
 addEventListener("vite:preloadError", (e) => {
   // Text being written in an open dialog would be lost, so there the person decides when to reload.
-  if (document.querySelector("[role=dialog], [role=alertdialog]")) toast.warning("Anyview vừa có bản mới. Chép nội dung đang soạn ra chỗ khác rồi tải lại trang.", { duration: Infinity });
+  if (document.querySelector("[role=dialog], [role=alertdialog]")) toast.warning(tr("Anyview vừa có bản mới. Chép nội dung đang soạn ra chỗ khác rồi tải lại trang.", "Anyview has just been updated. Copy what you are writing somewhere safe, then reload the page."), { duration: Infinity });
   else if (reloadOnce()) e.preventDefault();
 });
 const queryClient = new QueryClient({

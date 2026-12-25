@@ -9,6 +9,7 @@ import { num, size } from "@/lib/format";
 import { previewDoc } from "@/lib/preview";
 import { SAMPLES } from "@/lib/samples";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 
 // Just enough colouring to read the samples by. k: structure, s: text values, n: numbers, d: punctuation that can recede.
 const RULES: Record<string, RegExp> = {
@@ -56,7 +57,7 @@ export default function Playground() {
         built.current[at] = text;
         setResults((r) => ({ ...r, [at]: { html: b.html, ms: performance.now() - from, bytes: b.bytes } }));
       } catch (e) {
-        if (on) setError(e instanceof Refusal ? e.message : "Chưa dựng được nội dung này. Sửa lại hoặc về bản mẫu.");
+        if (on) setError(e instanceof Refusal ? e.message : tr("Chưa dựng được nội dung này. Sửa lại hoặc về bản mẫu.", "Couldn't build this. Edit it again or go back to the sample."));
       }
     }, built.current[at] === undefined ? 0 : 400);
     return () => { on = false; clearTimeout(t); };
@@ -68,30 +69,30 @@ export default function Playground() {
     <div className="grid bg-card lg:grid-cols-2">
       <div className="flex min-w-0 flex-col border-b lg:border-r lg:border-b-0">
         <div className="flex h-11 shrink-0 border-b">
-          <div role="group" aria-label="Chọn file mẫu" className="flex min-w-0 flex-1 overflow-x-auto">
+          <div role="group" aria-label={tr("Chọn file mẫu", "Choose a sample file")} className="flex min-w-0 flex-1 overflow-x-auto">
             {SAMPLES.map((s, i) => (
               <button key={s.file} type="button" aria-pressed={i === at} onClick={() => setAt(i)} style={i === at ? { boxShadow: `inset 0 2px ${KIND_COLOR[s.kind as Kind]}` } : undefined}
                 className={cn("shrink-0 border-r px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", i === at ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground")}>{s.label}</button>
             ))}
           </div>
-          {text !== sample.text && <button type="button" onClick={() => write(sample.text)} className="flex shrink-0 items-center gap-1.5 px-3 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"><RotateCcw className="size-3.5" />Về bản mẫu</button>}
+          {text !== sample.text && <button type="button" onClick={() => write(sample.text)} className="flex shrink-0 items-center gap-1.5 px-3 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"><RotateCcw className="size-3.5" />{tr("Về bản mẫu", "Reset sample")}</button>}
         </div>
         <div key={at} className="relative h-64 overflow-hidden bg-background lg:h-[420px]">
           <pre ref={paint} aria-hidden="true" className={cn("pointer-events-none absolute top-0 left-0 m-0", CODE)}><Colored kind={kind} text={text} />{"\n"}</pre>
-          <textarea value={text} onChange={(e) => write(e.target.value)} onScroll={follow} wrap="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label={`Nội dung ${sample.file}, sửa được`}
+          <textarea value={text} onChange={(e) => write(e.target.value)} onScroll={follow} wrap="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-label={tr(`Nội dung ${sample.file}, sửa được`, `Contents of ${sample.file}, editable`)}
             className={cn("absolute inset-0 size-full resize-none overflow-auto bg-transparent text-transparent caret-foreground outline-none selection:bg-foreground/25 selection:text-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", CODE)} />
         </div>
-        <p className="flex h-9 shrink-0 items-center border-t px-4 text-[13px] text-muted-foreground"><span className="truncate"><span className="font-mono text-xs text-foreground">{sample.file}</span> · sửa thử, kết quả đổi theo</span></p>
+        <p className="flex h-9 shrink-0 items-center border-t px-4 text-[13px] text-muted-foreground"><span className="truncate"><span className="font-mono text-xs text-foreground">{sample.file}</span>{tr(" · sửa thử, kết quả đổi theo", " · edit it and the result follows")}</span></p>
       </div>
       <div className="flex min-w-0 flex-col">
-        <p className="flex h-11 shrink-0 items-center border-b px-4 text-sm font-medium">Người nhận thấy</p>
+        <p className="flex h-11 shrink-0 items-center border-b px-4 text-sm font-medium">{tr("Người nhận thấy", "What the recipient sees")}</p>
         <div className="h-80 lg:h-[420px]">
           {/* Same sandbox as the preview of an uploaded page: no access to this app. */}
-          {result ? <iframe key={at} title={`Kết quả từ ${sample.file}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={previewDoc(result.html)} className="block size-full border-0 bg-card" />
-            : !error && <div className="space-y-3 p-5" aria-busy="true" aria-label="Đang dựng trang"><Skeleton className="h-6 w-1/2" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div>}
+          {result ? <iframe key={at} title={tr(`Kết quả từ ${sample.file}`, `Result of ${sample.file}`)} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={previewDoc(result.html)} className="block size-full border-0 bg-card" />
+            : !error && <div className="space-y-3 p-5" aria-busy="true" aria-label={tr("Đang dựng trang", "Building the page")}><Skeleton className="h-6 w-1/2" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div>}
         </div>
         <p role="status" className="flex h-9 shrink-0 items-center border-t px-4 text-[13px] text-muted-foreground tabular">
-          {error ? <span className="truncate text-warn">{error}</span> : result ? <span className="truncate">Dựng xong sau {num(Math.max(1, Math.round(result.ms)))} ms, trang nặng {size(result.bytes)}</span> : "Đang dựng trang"}
+          {error ? <span className="truncate text-warn">{error}</span> : result ? <span className="truncate">{tr("Dựng xong sau ", "Built in ")}{num(Math.max(1, Math.round(result.ms)))}{tr(" ms, trang nặng ", " ms, page size ")}{size(result.bytes)}</span> : tr("Đang dựng trang", "Building the page")}
         </p>
       </div>
     </div>

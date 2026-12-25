@@ -1,4 +1,5 @@
 import { preludeOffset, prelude } from "../../../shared/prelude.js";
+import { lang } from "./i18n";
 
 // The preview runs from `srcdoc`, where links are resolved against the app's own address: "#menu" would load the app
 // inside the frame. Such links move within the page here, as they do on the shared link. The frame also swallows
@@ -13,5 +14,5 @@ addEventListener("dragenter",(e)=>{if([...e.dataTransfer?.types??[]].includes("F
 
 export function previewDoc(html: string) {
   const at = preludeOffset(html.slice(0, 16384));
-  return `${html.slice(0, at)}${prelude()}<script>${SCRIPT}</script>${html.slice(at)}`;
+  return `${html.slice(0, at)}${prelude()}<script>window.anyviewLang="${lang}";${SCRIPT}</script>${html.slice(at)}`;
 }

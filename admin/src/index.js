@@ -5,6 +5,7 @@
 import {
   ID_RE, MAX_BYTES, QUOTA_BYTES, LIMITS, HISTORY, newId, sha256, b64, b64url, sign, sameText, cookie, pageOf, bodyKey, newBodyKey, securityHeaders, day, attempt,
 } from "../../shared/lib.js";
+import { speak, t } from "../../shared/lang.js";
 import { mcp } from "./mcp.js";
 
 // __Host- cookies can only be set by this exact host, without a Domain attribute. Pages on xem.… share our site
@@ -25,23 +26,23 @@ function redirect(to, headers = {}) {
 const setCookie = (name, value, maxAge, sameSite = "Lax") =>
   `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=${sameSite}`;
 
-export default {
-  async fetch(req, env) {
-    const url = new URL(req.url), agent = url.pathname === "/mcp";
-    if (!agent && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
-    // Writes must come from this page: same origin plus a header a plain form or link cannot send. A request with an API
-    // key needs neither, because then the cookie is not looked at: see currentUser().
-    if (!agent && req.method !== "GET" && !req.headers.has("authorization") && (req.headers.get("origin") !== url.origin || req.headers.get("x-treo") !== "1")) {
-      return fail(403, "Yêu cầu không hợp lệ.");
-    }
-    try {
-      return agent ? await mcp(req, url, () => currentUser(req, env), agentTools(env)) : await route(req, env, url);
-    } catch (e) {
-      console.error(e);
-      return fail(500, "Máy chủ gặp lỗi. Thử lại sau ít phút.");
-    }
-  },
-};
+export default { fetch: (req, env) => speak(req, () => handle(req, env)) };
+
+async function handle(req, env) {
+  const url = new URL(req.url), agent = url.pathname === "/mcp";
+  if (!agent && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+  // Writes must come from this page: same origin plus a header a plain form or link cannot send. A request with an API
+  // key needs neither, because then the cookie is not looked at: see currentUser().
+  if (!agent && req.method !== "GET" && !req.headers.has("authorization") && (req.headers.get("origin") !== url.origin || req.headers.get("x-treo") !== "1")) {
+    return fail(403, t("Yêu cầu không hợp lệ.", "The request isn't valid."));
+  }
+  try {
+    return agent ? await mcp(req, url, () => currentUser(req, env), agentTools(env)) : await route(req, env, url);
+  } catch (e) {
+    console.error(e);
+    return fail(500, t("Máy chủ gặp lỗi. Thử lại sau ít phút.", "Something went wrong on the server. Try again in a few minutes."));
+  }
+}
 
 async function route(req, env, url) {
   const path = url.pathname.slice(5); // after "/api/"
@@ -53,12 +54,12 @@ async function route(req, env, url) {
   if (path === "logout" && req.method === "POST") return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION, "", 0) });
 
   const user = await currentUser(req, env);
-  if (!user) return fail(401, "Bạn chưa đăng nhập, hoặc phiên đăng nhập đã hết.");
-  if (user.banned_at) return fail(403, `Tài khoản đã bị khoá${user.ban_reason ? `: ${user.ban_reason}` : ""}.`, { banned: true });
+  if (!user) return fail(401, t("Bạn chưa đăng nhập, hoặc phiên đăng nhập đã hết.", "You aren't signed in, or your session has ended."));
+  if (user.banned_at) return fail(403, `${t("Tài khoản đã bị khoá", "This account is suspended")}${user.ban_reason ? `: ${user.ban_reason}` : ""}.`, { banned: true });
 
   // A key is for publishing. Whoever finds one must not get at the account, other keys or the admin area.
   if (user.viaKey && !/^(GET pages|POST pages|GET pages\/[^/]+\/html|PUT pages\/[^/]+)$/.test(`${req.method} ${path}`)) {
-    return fail(403, "Khoá API chỉ dùng để xem danh sách, đọc, tải lên và thay trang.");
+    return fail(403, t("Khoá API chỉ dùng để xem danh sách, đọc, tải lên và thay trang.", "An API key can only list, read, publish and replace pages."));
   }
 
   if (path === "me") return me(env, user);
@@ -81,17 +82,17 @@ async function route(req, env, url) {
   if (m) {
     const [, id, sub, v, act] = m;
     const row = await pageFor(env, user, id);
-    if (!row) return fail(404, "Không có trang này.");
+    if (!row) return fail(404, t("Không có trang này.", "There is no such page."));
     if (req.method === "GET") {
       if (sub === "html") return pageHtml(req, env, row);
       if (sub === "versions") return listVersions(env, row);
       if (act === "/html") return versionHtml(env, row, Number(v));
-      return fail(405, "Không hỗ trợ thao tác này.");
+      return fail(405, t("Không hỗ trợ thao tác này.", "That isn't supported."));
     }
-    if (locked(user, row)) return fail(403, LOCKED);
+    if (locked(user, row)) return fail(403, locked403());
     if (req.method === "POST" && act === "/restore") return restore(env, user, row, Number(v));
     if (req.method === "DELETE" && v && !act) return dropVersion(env, row, Number(v));
-    if (sub) return fail(405, "Không hỗ trợ thao tác này.");
+    if (sub) return fail(405, t("Không hỗ trợ thao tác này.", "That isn't supported."));
     if (req.method === "PATCH") return update(req, env, row, user);
     if (req.method === "PUT") return replace(env, user, row, incoming(req, url));
     if (req.method === "DELETE") {
@@ -99,14 +100,14 @@ async function route(req, env, url) {
       if (row.owner_id !== user.id) await audit(env, user, "xoa-trang", "page", row.id, row.name);
       return json({ ok: true });
     }
-    return fail(405, "Không hỗ trợ thao tác này.");
+    return fail(405, t("Không hỗ trợ thao tác này.", "That isn't supported."));
   }
 
   if (path.startsWith("admin/")) {
-    if (user.role !== "owner") return fail(404, "Không có trang này.");
+    if (user.role !== "owner") return fail(404, t("Không có trang này.", "There is no such page."));
     return admin(req, env, path.slice(6), user);
   }
-  return fail(404, "Không có trang này.");
+  return fail(404, t("Không có trang này.", "There is no such page."));
 }
 
 /* ---------- Google sign-in (authorization code + PKCE) ---------- */
@@ -187,7 +188,7 @@ async function linkLogin(env, url) {
 
 // Local testing only: needs DEV_LOGIN=1, and only answers on localhost.
 async function devLogin(env, url) {
-  if (env.DEV_LOGIN !== "1" || url.hostname !== "localhost") return fail(404, "Không có trang này.");
+  if (env.DEV_LOGIN !== "1" || url.hostname !== "localhost") return fail(404, t("Không có trang này.", "There is no such page."));
   const email = url.searchParams.get("email") || "nguoi-thu@example.com";
   const user = await upsertUser(env, { sub: `dev-${email}`, email, name: email.split("@")[0], picture: null });
   return redirect("/", { "set-cookie": setCookie(SESSION, await sessionToken(env, user), 86400, "Lax") });
@@ -253,13 +254,13 @@ async function listKeys(env, user) {
   return json({ keys: results.map(keyOf), max: MAX_KEYS });
 }
 async function createKey(req, env, user) {
-  const name = clip((await req.json().catch(() => ({}))).name, 60).trim() || "Không tên";
+  const name = clip((await req.json().catch(() => ({}))).name, 60).trim() || t("Không tên", "Untitled");
   const key = `av_${b64url(crypto.getRandomValues(new Uint8Array(24)))}`;
   // Counted and added in one statement, so clicking twice can't pass the limit.
   const row = await env.DB.prepare(`INSERT INTO api_keys (id, user_id, name, hash, hint, created_at)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM api_keys WHERE user_id = ?2) < ?7 RETURNING *`)
     .bind(b64url(crypto.getRandomValues(new Uint8Array(12))), user.id, name, await keyHash(key), key.slice(-4), Date.now(), MAX_KEYS).first();
-  if (!row) return fail(400, `Mỗi tài khoản có tối đa ${MAX_KEYS} khoá. Xoá bớt khoá không dùng rồi thử lại.`);
+  if (!row) return fail(400, t(`Mỗi tài khoản có tối đa ${MAX_KEYS} khoá. Xoá bớt khoá không dùng rồi thử lại.`, `An account can have up to ${MAX_KEYS} keys. Revoke the ones you don't use and try again.`));
   return json({ key: keyOf(row), secret: key }, 201);
 }
 
@@ -272,7 +273,7 @@ async function pageFor(env, user, id) {
 }
 // A taken-down page stays as evidence: its owner can't swap, rename or delete it until the people running Anyview decide.
 const locked = (user, row) => !!row.hidden_at && (user.role !== "owner" || !!user.viaKey);
-const LOCKED = "Trang đã bị gỡ vì vi phạm nên không sửa hay xoá được. Liên hệ người quản lý Anyview nếu bạn cho là nhầm.";
+const locked403 = () => t("Trang đã bị gỡ vì vi phạm nên không sửa hay xoá được. Liên hệ người quản lý Anyview nếu bạn cho là nhầm.", "This page was taken down for breaking the terms, so it can't be edited or deleted. Contact whoever runs this Anyview if you think that is a mistake.");
 const shown = (env, row) => ({ ...pageOf(row), url: `${env.VIEW_ORIGIN}/${row.id}` });
 
 // A key gets the ordinary limits even when it is an owner's: it may leak.
@@ -309,14 +310,14 @@ async function minePages(env, user) {
 // ?v= names the version the app believes is in use: anything else must not reach it under that number.
 async function pageHtml(req, env, row) {
   const want = new URL(req.url).searchParams.get("v");
-  if (want && Number(want) !== row.version) return fail(409, "Trang vừa được thay ở nơi khác.");
+  if (want && Number(want) !== row.version) return fail(409, t("Trang vừa được thay ở nơi khác.", "This page was just replaced somewhere else."));
   const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-cache", etag: `W/"${row.id}-${row.version}-${bodyKey(row).slice(-8)}"`, ...securityHeaders };
   if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
   let obj = await env.PAGES.get(bodyKey(row));
   if (!obj) { // replaced between reading the row and reading the file
     const now = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(row.id).first();
     if (now && bodyKey(now) !== bodyKey(row)) return pageHtml(req, env, now);
-    return fail(404, "Không tìm thấy nội dung trang.");
+    return fail(404, t("Không tìm thấy nội dung trang.", "The page's content couldn't be found."));
   }
   return new Response(obj.body, { headers });
 }
@@ -328,12 +329,15 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 function incoming(req, url) {
   const length = req.headers.has("content-length") ? Number(req.headers.get("content-length")) : null;
   const meta = { name: url.searchParams.get("name"), file: url.searchParams.get("file") };
-  try { Object.assign(meta, JSON.parse(decodeURIComponent(req.headers.get("x-meta") || "{}"))); } catch { return { error: fail(400, "Thiếu thông tin file.") }; }
-  if (length > MAX_BYTES) return { error: fail(413, REFUSED[413]) };
+  try { Object.assign(meta, JSON.parse(decodeURIComponent(req.headers.get("x-meta") || "{}"))); } catch { return { error: fail(400, t("Thiếu thông tin file.", "Information about the file is missing.")) }; }
+  if (length > MAX_BYTES) return { error: fail(413, refused(413)) };
   return { meta, length, body: req.body };
 }
-const REFUSED = { 400: "File rỗng.", 413: "File vượt giới hạn 10 MB.", 415: "File phải là văn bản UTF-8.", 507: "Máy chủ sắp hết chỗ nên tạm thời không nhận thêm file. Các trang đang có vẫn mở được." };
-const refuse = (status) => Object.assign(new Error(REFUSED[status]), { status });
+const refused = (status) => ({
+  400: t("File rỗng.", "The file is empty."), 413: t("File vượt giới hạn 10 MB.", "The file is over the 10 MB limit."), 415: t("File phải là văn bản UTF-8.", "The file must be UTF-8 text."),
+  507: t("Máy chủ sắp hết chỗ nên tạm thời không nhận thêm file. Các trang đang có vẫn mở được.", "The server is almost full, so it isn't taking new files for now. Existing pages still open."),
+})[status];
+const refuse = (status) => Object.assign(new Error(refused(status)), { status });
 
 // Streams the file into the store, so many uploads at once don't pile up in memory. On the way it checks that this is
 // UTF-8 (the browser has already converted what it sends) and keeps the beginning, to find a title in.
@@ -379,7 +383,7 @@ async function reserve(env, user, size, { was = 0, pages = 0 } = {}) {
   const d = await env.DB.prepare(`INSERT INTO upload_days (user_id, day, n) VALUES (?1, ?2, 1)
       ON CONFLICT (user_id, day) DO UPDATE SET n = n + 1 WHERE ?3 IS NULL OR n < ?3 RETURNING n`)
     .bind(user.id, today, lim.perDay).first();
-  if (!d) return reject(429, `Mỗi ngày tải lên tối đa ${lim.perDay} lần. Thử lại vào ngày mai (sau 7 giờ sáng).`);
+  if (!d) return reject(429, t(`Mỗi ngày tải lên tối đa ${lim.perDay} lần. Thử lại vào ngày mai (sau 7 giờ sáng).`, `You can upload up to ${lim.perDay} times a day. Try again tomorrow after 7 am Vietnam time (midnight UTC).`));
   undo.push(() => env.DB.prepare("UPDATE upload_days SET n = n - 1 WHERE user_id = ? AND day = ?").bind(user.id, today).run());
 
   await env.DB.prepare("INSERT INTO usage (user_id, bytes, pages) VALUES (?, 0, 0) ON CONFLICT (user_id) DO NOTHING").bind(user.id).run();
@@ -390,18 +394,18 @@ async function reserve(env, user, size, { was = 0, pages = 0 } = {}) {
   if (!u) {
     const cur = await usage(env, user);
     return reject(507, lim.pages && pages && cur.pages + pages > lim.pages
-      ? `Mỗi tài khoản giữ tối đa ${lim.pages} trang. Xoá bớt trang cũ rồi thử lại.`
-      : `Tài khoản đã dùng hết ${Math.round(lim.bytes / 1024 ** 2)} MB. Xoá bớt trang cũ rồi thử lại.`);
+      ? t(`Mỗi tài khoản giữ tối đa ${lim.pages} trang. Xoá bớt trang cũ rồi thử lại.`, `An account can keep up to ${lim.pages} pages. Delete some old ones and try again.`)
+      : t(`Tài khoản đã dùng hết ${Math.round(lim.bytes / 1024 ** 2)} MB. Xoá bớt trang cũ rồi thử lại.`, `This account has used up its ${Math.round(lim.bytes / 1024 ** 2)} MB. Delete some old pages and try again.`));
   }
   undo.push(() => env.DB.prepare("UPDATE usage SET bytes = bytes - ?, pages = pages - ? WHERE user_id = ?").bind(size - was, pages, user.id).run());
 
   const take = () => env.DB.prepare("UPDATE totals SET bytes = bytes + ?1 WHERE id = 1 AND bytes + ?1 <= ?2 RETURNING bytes").bind(size, QUOTA_BYTES).first();
-  let t = await take();
+  let room = await take();
   // Old versions give way to new pages. Not for a request that didn't say its size: it would push out 10 MB for nothing.
-  while (!t && known && await dropVersions(env, `SELECT id FROM (SELECT v.id, SUM(v.size) OVER (ORDER BY v.id) - v.size AS before
+  while (!room && known && await dropVersions(env, `SELECT id FROM (SELECT v.id, SUM(v.size) OVER (ORDER BY v.id) - v.size AS before
       FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.hidden_at IS NULL)
-      WHERE before < (SELECT bytes FROM totals WHERE id = 1) + ? - ?`, size, QUOTA_BYTES)) t = await take();
-  if (!t) return reject(507, "Kho chung đã đầy. Thử lại sau.");
+      WHERE before < (SELECT bytes FROM totals WHERE id = 1) + ? - ?`, size, QUOTA_BYTES)) room = await take();
+  if (!room) return reject(507, t("Kho chung đã đầy. Thử lại sau.", "The shared storage is full. Try again later."));
   undo.push(() => env.DB.prepare("UPDATE totals SET bytes = bytes - ? WHERE id = 1").bind(size).run());
 
   const settle = async (real) => {
@@ -415,7 +419,7 @@ async function reserve(env, user, size, { was = 0, pages = 0 } = {}) {
   return { settle, release };
 }
 
-const CHANGED = "Trang vừa được thay ở nơi khác. Tải lại rồi thử lại.";
+const changed = () => t("Trang vừa được thay ở nơi khác. Tải lại rồi thử lại.", "This page was just replaced somewhere else. Reload and try again.");
 const FILE_COLS = "file, size, charset, charset_note, missing, missing_count, by_key";
 // Puts the file in use away as an old version. Used together with an UPDATE under the same conditions, in one batch, so
 // either both happen or neither: only if nobody replaced the file or took the page down since `row` was read.
@@ -428,7 +432,7 @@ const putAway = (env, row, and = "", ...args) => env.DB.prepare(`INSERT INTO pag
 async function replace(env, user, row, { error, meta, length, body }) {
   if (error) return error;
   // Someone editing the source says which version they started from, so they can't undo somebody else's change unseen.
-  if (meta.version != null && meta.version !== row.version) return fail(409, CHANGED);
+  if (meta.version != null && meta.version !== row.version) return fail(409, changed());
   const room = await reserve(env, { ...user, id: row.owner_id }, length, { was: row.size });
   if (room.error) return room.error;
   // New file first, then the rows: whatever fails, the link keeps serving a whole page.
@@ -447,10 +451,10 @@ async function replace(env, user, row, { error, meta, length, body }) {
   } catch (e) {
     await undo();
     if (!e.status || e.status === 507) console.error(e);
-    if (e.status) return fail(e.status, REFUSED[e.status]);
-    return fail(500, "Lưu file không được, trang vẫn giữ bản cũ. Thử lại sau ít phút.");
+    if (e.status) return fail(e.status, refused(e.status));
+    return fail(500, t("Lưu file không được, trang vẫn giữ bản cũ. Thử lại sau ít phút.", "The file couldn't be saved; the page still has its old version. Try again in a few minutes."));
   }
-  if (!saved) { await undo(); return fail(409, CHANGED); }
+  if (!saved) { await undo(); return fail(409, changed()); }
   await trimHistory(env, row.owner_id);
   if (row.owner_id !== user.id) await audit(env, user, "thay-file", "page", row.id, row.name);
   return json({ page: shown(env, saved) });
@@ -466,13 +470,13 @@ async function upload(env, user, { error, meta, length, body }) {
     const { size, title } = await store(env, bodyKey({ id }), body);
     await room.settle(size);
     row = await env.DB.prepare(`INSERT INTO pages (id, owner_id, name, ${FILE_COLS}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
-      .bind(id, user.id, clip(meta.name, 120).trim() || clip(title, 120) || "Không tên", ...fileCols(meta, size, user), Date.now()).first();
+      .bind(id, user.id, clip(meta.name, 120).trim() || clip(title, 120) || t("Không tên", "Untitled"), ...fileCols(meta, size, user), Date.now()).first();
   } catch (e) {
     await room.release();
     await env.PAGES.delete(bodyKey({ id })).catch(() => {});
     if (!e.status || e.status === 507) console.error(e);
-    if (e.status) return fail(e.status, REFUSED[e.status]);
-    return fail(500, "Lưu file không được. Thử lại sau ít phút.");
+    if (e.status) return fail(e.status, refused(e.status));
+    return fail(500, t("Lưu file không được. Thử lại sau ít phút.", "The file couldn't be saved. Try again in a few minutes."));
   }
   return json({ page: shown(env, row) }, 201);
 }
@@ -497,11 +501,11 @@ async function listVersions(env, row) {
   const { results } = await env.DB.prepare("SELECT version, file, size, missing_count, created_at FROM page_versions WHERE page_id = ? ORDER BY id DESC").bind(row.id).all();
   return json({ versions: results.map((v) => ({ version: v.version, file: v.file || "", size: v.size, missingCount: v.missing_count, createdAt: v.created_at })) });
 }
-const GONE = "Bản này không còn được giữ.";
+const gone = () => t("Bản này không còn được giữ.", "This version is no longer kept.");
 async function versionHtml(env, row, v) {
   const old = await env.DB.prepare("SELECT body_key FROM page_versions WHERE page_id = ? AND version = ?").bind(row.id, v).first();
   const obj = old && await env.PAGES.get(old.body_key);
-  return obj ? new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...securityHeaders } }) : fail(404, GONE);
+  return obj ? new Response(obj.body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...securityHeaders } }) : fail(404, gone());
 }
 // Swaps places: the file in use becomes the newest old version, and the chosen one is live again under a new version number.
 async function restore(env, user, row, v) {
@@ -515,38 +519,38 @@ async function restore(env, user, row, v) {
   const saved = r.results[0];
   if (!saved) {
     const still = await env.DB.prepare("SELECT 1 FROM page_versions WHERE page_id = ? AND version = ?").bind(row.id, v).first();
-    return still ? fail(409, CHANGED) : fail(404, GONE);
+    return still ? fail(409, changed()) : fail(404, gone());
   }
   // No limit is checked here: pages and old versions together take as much room as before.
   await env.DB.prepare("UPDATE usage SET bytes = bytes + ? WHERE user_id = ?").bind(saved.size - row.size, row.owner_id).run();
   await trimHistory(env, row.owner_id);
-  if (row.owner_id !== user.id) await audit(env, user, "khoi-phuc", "page", row.id, `${row.name} · bản ${v}`);
+  if (row.owner_id !== user.id) await audit(env, user, "khoi-phuc", "page", row.id, `${row.name} · ${t("bản", "version")} ${v}`);
   return json({ page: shown(env, saved) });
 }
 async function dropVersion(env, row, v) {
   const n = await dropVersions(env, "SELECT v.id FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.id = ? AND p.hidden_at IS ? AND v.version = ?", row.id, row.hidden_at, v);
-  return n ? json({ ok: true }) : fail(404, GONE);
+  return n ? json({ ok: true }) : fail(404, gone());
 }
 
 async function update(req, env, row, user) {
   let body;
-  try { body = await req.json(); } catch { return fail(400, "Yêu cầu không hợp lệ."); }
+  try { body = await req.json(); } catch { return fail(400, t("Yêu cầu không hợp lệ.", "The request isn't valid.")); }
   const set = {};
   if ("name" in body) {
     const name = clip(String(body.name).trim(), 120);
-    if (!name) return fail(400, "Tên trang không được để trống.");
+    if (!name) return fail(400, t("Tên trang không được để trống.", "The page needs a name."));
     set.name = name;
   }
   if ("expiresAt" in body) {
-    const t = body.expiresAt === null ? null : Number(body.expiresAt);
-    if (t !== null && !(t > 0)) return fail(400, "Hạn dùng không hợp lệ.");
-    set.expires_at = t;
+    const until = body.expiresAt === null ? null : Number(body.expiresAt);
+    if (until !== null && !(until > 0)) return fail(400, t("Hạn dùng không hợp lệ.", "The expiry isn't valid."));
+    set.expires_at = until;
   }
   if (body.pass) {
     // proof = PBKDF2(password, salt) computed in the browser; only its SHA-256 is kept,
     // so reading the database does not give anyone a value they could submit at the password screen.
     const { salt, proof } = body.pass;
-    if (typeof salt !== "string" || typeof proof !== "string" || salt.length > 64 || proof.length > 128) return fail(400, "Mật khẩu không hợp lệ.");
+    if (typeof salt !== "string" || typeof proof !== "string" || salt.length > 64 || proof.length > 128) return fail(400, t("Mật khẩu không hợp lệ.", "The password isn't valid."));
     set.pass_salt = salt;
     set.pass_check = b64(await sha256(proof));
   }
@@ -554,7 +558,7 @@ async function update(req, env, row, user) {
   // The browser hands back what this API gave it as prevPass; anything else would leave a page nobody can unlock.
   if (body.restorePass) {
     const { salt, check } = body.restorePass;
-    if (typeof salt !== "string" || salt.length > 64 || !/^[A-Za-z0-9+/]{43}=$/.test(check)) return fail(400, "Mật khẩu không hợp lệ.");
+    if (typeof salt !== "string" || salt.length > 64 || !/^[A-Za-z0-9+/]{43}=$/.test(check)) return fail(400, t("Mật khẩu không hợp lệ.", "The password isn't valid."));
     set.pass_salt = salt;
     set.pass_check = check;
   }
@@ -564,7 +568,7 @@ async function update(req, env, row, user) {
     set.hidden_reason = body.hidden ? clip(body.hidden, 200) : null;
   }
   const cols = Object.keys(set);
-  if (!cols.length) return fail(400, "Không có gì để lưu.");
+  if (!cols.length) return fail(400, t("Không có gì để lưu.", "There is nothing to save."));
   await env.DB.prepare(`UPDATE pages SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...cols.map((c) => set[c]), row.id).run();
   if ("hidden_at" in set) await audit(env, user, set.hidden_at ? "go-trang" : "hien-lai", "page", row.id, `${row.name}${set.hidden_reason ? ` · ${set.hidden_reason}` : ""}`);
   const saved = await env.DB.prepare("SELECT * FROM pages WHERE id = ?").bind(row.id).first();
@@ -584,8 +588,8 @@ const agentTools = (env) => ({
     const file = { meta: { name }, length: bytes.length, body: new Blob([bytes]).stream() };
     if (id === undefined) return upload(env, user, file);
     const row = await pageFor(env, user, id);
-    if (!row) return fail(404, "Không có trang này.");
-    return locked(user, row) ? fail(403, LOCKED) : replace(env, user, row, file);
+    if (!row) return fail(404, t("Không có trang này.", "There is no such page."));
+    return locked(user, row) ? fail(403, locked403()) : replace(env, user, row, file);
   },
 });
 
@@ -616,7 +620,7 @@ const cleanIds = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter((x)
 async function deleteMine(req, env, user) {
   const { ids } = await req.json().catch(() => ({}));
   const wanted = cleanIds(ids);
-  if (!wanted.length) return fail(400, "Chưa chọn trang nào.");
+  if (!wanted.length) return fail(400, t("Chưa chọn trang nào.", "No page was chosen."));
   const own = [];
   for (const part of chunks(wanted)) {
     const { results } = await env.DB.prepare(`SELECT id FROM pages WHERE owner_id = ? AND hidden_at IS NULL AND id IN (${part.map(() => "?").join(",")})`).bind(user.id, ...part).all();
@@ -673,14 +677,14 @@ async function admin(req, env, path, me) {
   }
   if (path === "pages/bulk" && req.method === "POST") {
     const ids = cleanIds(body.ids);
-    if (!ids.length) return fail(400, "Chưa chọn trang nào.");
-    if (!["delete", "hide", "unhide"].includes(body.action)) return fail(400, "Thao tác không hợp lệ.");
+    if (!ids.length) return fail(400, t("Chưa chọn trang nào.", "No page was chosen."));
+    if (!["delete", "hide", "unhide"].includes(body.action)) return fail(400, t("Thao tác không hợp lệ.", "That action isn't valid."));
     const rows = [];
     for (const part of chunks(ids)) {
       const { results } = await env.DB.prepare(`SELECT p.id, p.name, u.email AS owner_email FROM pages p JOIN users u ON u.id = p.owner_id WHERE p.id IN (${part.map(() => "?").join(",")})`).bind(...part).all();
       rows.push(...results);
     }
-    const reason = clip(body.reason, 200) || "Vi phạm quy định sử dụng";
+    const reason = clip(body.reason, 200) || t("Vi phạm quy định sử dụng", "Broke the terms of use");
     if (body.action === "delete") await deletePages(env, rows.map((r) => r.id));
     for (const part of chunks(rows.map((r) => r.id))) {
       const q = part.map(() => "?").join(",");
@@ -694,7 +698,7 @@ async function admin(req, env, path, me) {
     }
     const act = { delete: "xoa-trang", hide: "go-trang", unhide: "hien-lai" }[body.action];
     await env.DB.batch(rows.map((r) => env.DB.prepare("INSERT INTO audit (actor_id, actor_email, action, target_type, target_id, detail, created_at) VALUES (?, ?, ?, 'page', ?, ?, ?)")
-      .bind(me.id, me.email, act, r.id, clip(`${r.name} · của ${r.owner_email}${body.action === "hide" ? ` · ${reason}` : ""}`, 300), Date.now())));
+      .bind(me.id, me.email, act, r.id, clip(`${r.name} · ${t("của", "owner")} ${r.owner_email}${body.action === "hide" ? ` · ${reason}` : ""}`, 300), Date.now())));
     return json({ done: rows.map((r) => r.id) });
   }
 
@@ -709,13 +713,13 @@ async function admin(req, env, path, me) {
   }
   const rm = /^reports\/(\d+)\/resolve$/.exec(path);
   if (rm && req.method === "POST") {
-    if (!["go-trang", "khoa-tai-khoan", "bo-qua"].includes(body.resolution)) return fail(400, "Cách xử lý không hợp lệ.");
+    if (!["go-trang", "khoa-tai-khoan", "bo-qua"].includes(body.resolution)) return fail(400, t("Cách xử lý không hợp lệ.", "That resolution isn't valid."));
     const r = await env.DB.prepare("SELECT r.page_id, p.name FROM reports r LEFT JOIN pages p ON p.id = r.page_id WHERE r.id = ?").bind(Number(rm[1])).first();
-    if (!r) return fail(404, "Không có báo cáo này.");
+    if (!r) return fail(404, t("Không có báo cáo này.", "There is no such report."));
     // One decision closes every open report about the same page.
     await env.DB.prepare("UPDATE reports SET resolved_at = ?, resolution = ? WHERE page_id = ? AND resolved_at IS NULL")
       .bind(Date.now(), body.resolution, r.page_id).run();
-    if (body.resolution === "bo-qua") await audit(env, me, "xu-ly-bao-cao", "page", r.page_id, `${r.name || r.page_id} · bỏ qua báo cáo`);
+    if (body.resolution === "bo-qua") await audit(env, me, "xu-ly-bao-cao", "page", r.page_id, `${r.name || r.page_id} · ${t("bỏ qua báo cáo", "reports dismissed")}`);
     return json({ ok: true });
   }
 
@@ -730,7 +734,7 @@ async function admin(req, env, path, me) {
   const ud = /^users\/([^/]+)$/.exec(path);
   if (ud && req.method === "GET") {
     const user = await env.DB.prepare(`SELECT id, email, name, picture, role, banned_at, ban_reason, created_at, last_login_at FROM users WHERE id = ?`).bind(ud[1]).first();
-    if (!user) return fail(404, "Không có tài khoản này.");
+    if (!user) return fail(404, t("Không có tài khoản này.", "There is no such account."));
     const [pages, reports, log] = await env.DB.batch([
       env.DB.prepare(`SELECT ${ADMIN_PAGE_COLS} FROM pages p JOIN users u ON u.id = p.owner_id WHERE p.owner_id = ? ORDER BY p.created_at DESC`).bind(user.id),
       env.DB.prepare(`SELECT r.id, r.page_id, r.reason, r.note, r.created_at, r.resolved_at, r.resolution, p.name AS page_name
@@ -744,14 +748,14 @@ async function admin(req, env, path, me) {
   const um = /^users\/([^/]+)\/(ban|unban|delete-pages)$/.exec(path);
   if (um && req.method === "POST") {
     const target = await env.DB.prepare("SELECT id, email, role FROM users WHERE id = ?").bind(um[1]).first();
-    if (!target) return fail(404, "Không có tài khoản này.");
+    if (!target) return fail(404, t("Không có tài khoản này.", "There is no such account."));
     if (um[2] === "delete-pages") {
       const { results } = await env.DB.prepare("SELECT id FROM pages WHERE owner_id = ?").bind(target.id).all();
       await deletePages(env, results.map((r) => r.id));
       await audit(env, me, "xoa-het-trang", "user", target.id, `${target.email} · ${results.length} trang`);
       return json({ deleted: results.length });
     }
-    if (target.role === "owner") return fail(400, "Không khoá được tài khoản chủ.");
+    if (target.role === "owner") return fail(400, t("Không khoá được tài khoản chủ.", "The owner's account can't be suspended."));
     const reason = clip(body.reason, 200) || null;
     if (um[2] === "ban") {
       await env.DB.prepare("UPDATE users SET banned_at = ?, ban_reason = ?, session_ver = session_ver + 1 WHERE id = ?").bind(Date.now(), reason, target.id).run();
@@ -767,5 +771,5 @@ async function admin(req, env, path, me) {
     const { results } = await env.DB.prepare("SELECT * FROM audit ORDER BY created_at DESC LIMIT 1000").all();
     return json({ audit: results });
   }
-  return fail(404, "Không có trang này.");
+  return fail(404, t("Không có trang này.", "There is no such page."));
 }

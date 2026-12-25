@@ -1,4 +1,5 @@
 // The two sides of the sheet in the opening scene: each kind of file as its source, and as the page a recipient gets.
+import { LOCALE, tr } from "@/lib/i18n";
 import { SAMPLES } from "@/lib/samples";
 
 export const W = 600, H = 420;
@@ -7,8 +8,10 @@ export type Shape = `${ShapeKind}:${"raw" | "page"}`;
 export const LIGHT: Record<ShapeKind, string> = { html: "#ff7a4d", md: "#7a9dff", react: "#3fd4ea", table: "#4fe08c", json: "#ffbe45", image: "#ff7ab4", code: "#c9d4e6" };
 
 const RAW: Partial<Record<ShapeKind, string>> = {
-  json: `{\n  "don_hang": "DH-0142",\n  "khach": "Lan",\n  "mon": [\n    { "ten": "Phở bò", "sl": 2 },\n    { "ten": "Trà đá", "sl": 2 }\n  ],\n  "tong": 130000,\n  "da_tra": true\n}`,
-  code: `def chia_tien(tong, nguoi):\n    moi = tong / nguoi\n    return round(moi, -3)\n\nfor n in range(2, 7):\n    print(n, chia_tien(520000, n))`,
+  json: tr(`{\n  "don_hang": "DH-0142",\n  "khach": "Lan",\n  "mon": [\n    { "ten": "Phở bò", "sl": 2 },\n    { "ten": "Trà đá", "sl": 2 }\n  ],\n  "tong": 130000,\n  "da_tra": true\n}`,
+    `{\n  "order": "A-0142",\n  "customer": "Lan",\n  "items": [\n    { "name": "Beef pho", "qty": 2 },\n    { "name": "Iced tea", "qty": 2 }\n  ],\n  "total": 13.5,\n  "paid": true\n}`),
+  code: tr(`def chia_tien(tong, nguoi):\n    moi = tong / nguoi\n    return round(moi, -3)\n\nfor n in range(2, 7):\n    print(n, chia_tien(520000, n))`,
+    `def split_bill(total, people):\n    each = total / people\n    return round(each, 2)\n\nfor n in range(2, 7):\n    print(n, split_bill(52, n))`),
   image: Array.from({ length: 17 }, (_, r) => Array.from({ length: 22 }, (_, c) => ((r * 73 + c * 151 + r * c * 37) % 256).toString(16).padStart(2, "0")).join(" ")).join("\n"),
 };
 const rawOf = (k: ShapeKind) => RAW[k] ?? SAMPLES.find((s) => s.kind === k)!.text;
@@ -25,36 +28,37 @@ const GROUND: Partial<Record<ShapeKind, string>> = { html: "#26110a", image: "#1
 const PAGE: Record<ShapeKind, (g: Pen, c: string) => void> = {
   table(g, c) {
     const rows = SAMPLES[0].text.trim().split("\n").map((r) => r.split(","));
-    type(g, "chi-phi-da-lat.csv", 32, 52, 24, WHITE, 600); box(g, 400, 28, 168, 34);
-    type(g, "Lọc dòng", 414, 51, 15, SOFT);
+    type(g, SAMPLES[0].file, 32, 52, 24, WHITE, 600); box(g, 400, 28, 168, 34);
+    type(g, tr("Lọc dòng", "Filter rows"), 414, 51, 15, SOFT);
     rows.forEach((r, i) => {
       const y = 98 + i * 36; line(g, 24, y + 13, 552, i ? "#4a505c" : c);
       type(g, r[0], 32, y, 17, i ? WHITE : c, i ? 400 : 600); type(g, r[1], 280, y, 17, i ? WHITE : c, i ? 400 : 600);
-      type(g, i ? Number(r[2]).toLocaleString("vi") : r[2], 568, y, 17, i ? c : c, i ? 500 : 600, "right");
+      type(g, i ? Number(r[2]).toLocaleString(LOCALE) : r[2], 568, y, 17, i ? c : c, i ? 500 : 600, "right");
     });
   },
   react(g, c) {
-    type(g, "Chia tiền ăn", 60, 84, 40, WHITE, 600);
-    type(g, "Tổng hoá đơn", 60, 130, 18, SOFT); box(g, 60, 144, 480, 50, WHITE); type(g, "520.000", 78, 177, 24, WHITE);
-    type(g, "4 người", 60, 236, 18, SOFT);
+    type(g, tr("Chia tiền ăn", "Split the bill"), 60, 84, 40, WHITE, 600);
+    type(g, tr("Tổng hoá đơn", "Total"), 60, 130, 18, SOFT); box(g, 60, 144, 480, 50, WHITE); type(g, tr("520.000", "52"), 78, 177, 24, WHITE);
+    type(g, tr("4 người", "4 people"), 60, 236, 18, SOFT);
     g.fillStyle = "#4a505c"; g.fillRect(60, 256, 480, 4); g.fillStyle = c; g.fillRect(60, 256, 150, 4); g.beginPath(); g.arc(210, 258, 13, 0, 7); g.fill();
-    type(g, "130.000 đ", 58, 358, 78, c, 600); type(g, "mỗi người", 60, 392, 18, SOFT);
+    type(g, tr("130.000 đ", "$13.00"), 58, 358, 78, c, 600); type(g, tr("mỗi người", "each"), 60, 392, 18, SOFT);
   },
   md(g, c) {
-    type(g, "Biên bản họp nhóm", 40, 72, 40, WHITE, 600); type(g, "Chốt lịch ra mắt và chia việc tuần này.", 40, 112, 18, SOFT, 400);
-    type(g, "Đã quyết", 40, 166, 25, c, 600);
-    ["Ra mắt thứ Năm, không dời nữa", "Bỏ phần đăng ký qua email"].forEach((s, i) => { g.fillStyle = c; g.beginPath(); g.arc(50, 194 + i * 32, 4, 0, 7); g.fill(); type(g, s, 68, 200 + i * 32, 18, WHITE, 400); });
-    type(g, "Việc tuần này", 40, 284, 25, c, 600);
-    ["Mua tên miền", "Viết trang hướng dẫn", "Gửi link cho khách xem trước"].forEach((s, i) => { box(g, 42, 302 + i * 34, 18, 18, i ? SOFT : c, 4); if (!i) { g.fillStyle = c; g.fillRect(46, 306, 10, 10); } type(g, s, 74, 318 + i * 34, 18, WHITE, 400); });
+    type(g, tr("Biên bản họp nhóm", "Team meeting"), 40, 72, 40, WHITE, 600); type(g, tr("Chốt lịch ra mắt và chia việc tuần này.", "Launch date settled, this week's work shared out."), 40, 112, 18, SOFT, 400);
+    type(g, tr("Đã quyết", "Decided"), 40, 166, 25, c, 600);
+    [tr("Ra mắt thứ Năm, không dời nữa", "Launch on Thursday, no more delays"), tr("Bỏ phần đăng ký qua email", "Drop the email sign-up")].forEach((s, i) => { g.fillStyle = c; g.beginPath(); g.arc(50, 194 + i * 32, 4, 0, 7); g.fill(); type(g, s, 68, 200 + i * 32, 18, WHITE, 400); });
+    type(g, tr("Việc tuần này", "This week"), 40, 284, 25, c, 600);
+    [tr("Mua tên miền", "Buy the domain"), tr("Viết trang hướng dẫn", "Write the help page"), tr("Gửi link cho khách xem trước", "Send the client a preview link")].forEach((s, i) => { box(g, 42, 302 + i * 34, 18, 18, i ? SOFT : c, 4); if (!i) { g.fillStyle = c; g.fillRect(46, 306, 10, 10); } type(g, s, 74, 318 + i * 34, 18, WHITE, 400); });
   },
   html(g, c) {
-    g.fillStyle = c; g.textAlign = "left"; g.font = '700 84px Georgia, serif'; g.fillText("Nhà mới,", 48, 128); g.fillText("mời cơm", 48, 218);
-    type(g, "Trưa chủ nhật, 11 giờ. Có bún chả.", 50, 278, 21, "#ffe9dc", 400);
-    g.fillStyle = c; g.beginPath(); g.roundRect(50, 316, 170, 52, 4); g.fill(); type(g, "Tôi sẽ đến", 135, 349, 20, "#26110a", 600, "center");
+    g.fillStyle = c; g.textAlign = "left"; g.font = '700 84px Georgia, serif'; g.fillText(tr("Nhà mới,", "New home,"), 48, 128); g.fillText(tr("mời cơm", "come eat"), 48, 218);
+    type(g, tr("Trưa chủ nhật, 11 giờ. Có bún chả.", "Sunday lunch, 11 am. There will be bun cha."), 50, 278, 21, "#ffe9dc", 400);
+    g.fillStyle = c; g.beginPath(); g.roundRect(50, 316, 170, 52, 4); g.fill(); type(g, tr("Tôi sẽ đến", "I'll be there"), 135, 349, 20, "#26110a", 600, "center");
   },
   json(g, c) {
-    type(g, "▾ {5 trường}", 40, 58, 20, SOFT);
-    const rows: [number, string, string][] = [[1, "don_hang", '"DH-0142"'], [1, "khach", '"Lan"'], [1, "▾ mon", "[2 mục]"], [2, "0", '"Phở bò" × 2'], [2, "1", '"Trà đá" × 2'], [1, "tong", "130000"], [1, "da_tra", "true"]];
+    type(g, tr("▾ {5 trường}", "▾ {5 fields}"), 40, 58, 20, SOFT);
+    const rows: [number, string, string][] = tr([[1, "don_hang", '"DH-0142"'], [1, "khach", '"Lan"'], [1, "▾ mon", "[2 mục]"], [2, "0", '"Phở bò" × 2'], [2, "1", '"Trà đá" × 2'], [1, "tong", "130000"], [1, "da_tra", "true"]],
+      [[1, "order", '"A-0142"'], [1, "customer", '"Lan"'], [1, "▾ items", "[2 items]"], [2, "0", '"Beef pho" × 2'], [2, "1", '"Iced tea" × 2'], [1, "total", "13.5"], [1, "paid", "true"]]);
     rows.forEach(([d, k, v], i) => { const y = 104 + i * 43, x = 40 + d * 34; g.fillStyle = "#4a505c"; g.fillRect(x - 16, y - 28, 1, 43); g.fillRect(x - 16, y - 7, 11, 1); type(g, k, x, y, 22, WHITE, 400); type(g, v, 270, y, 22, v.startsWith("[") ? SOFT : c, 500); });
   },
   image(g) {

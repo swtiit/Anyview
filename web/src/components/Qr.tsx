@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 
 // Always dark on white with a quiet border, also in dark mode: many phone cameras can't read an inverted code.
 export function Qr({ text, className }: { text: string; className?: string }) {
@@ -19,7 +20,7 @@ export function Qr({ text, className }: { text: string; className?: string }) {
   }, [text]);
   return (
     <span className={cn("block size-36 shrink-0 overflow-hidden rounded-md border bg-white", className)}>
-      {svg && <svg viewBox={`0 0 ${svg.n} ${svg.n}`} role="img" aria-label="Mã QR mở link này" shapeRendering="crispEdges" className="size-full"><path d={svg.d} fill="#000" /></svg>}
+      {svg && <svg viewBox={`0 0 ${svg.n} ${svg.n}`} role="img" aria-label={tr("Mã QR mở link này", "QR code that opens this link")} shapeRendering="crispEdges" className="size-full"><path d={svg.d} fill="#000" /></svg>}
     </span>
   );
 }

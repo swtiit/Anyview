@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { ago, fullDate } from "@/lib/format";
 import type { Me, Report } from "@/lib/types";
 import { PageHeader, REASONS, usePageModeration } from "./shared";
+import { many, tr } from "@/lib/i18n";
 
 // One card per reported page: several reports about the same page are one decision.
 export default function Reports() {
@@ -30,30 +31,30 @@ export default function Reports() {
   };
   const ban = async (r: Report) => {
     const reason = await confirm({
-      title: `Gỡ trang và khoá ${r.user_email}?`,
-      description: "Trang bị gỡ, người này bị đăng xuất ngay và không đăng nhập lại được. Mọi trang khác của họ cũng hiện thông báo đã bị gỡ. Mở khoá được ở mục Tài khoản.",
-      confirmLabel: "Gỡ và khoá", destructive: true, reason: { label: "Lý do (ghi vào nhật ký)", initial: REASONS[r.reason] || "" },
+      title: tr(`Gỡ trang và khoá ${r.user_email}?`, `Take down the page and suspend ${r.user_email}?`),
+      description: tr("Trang bị gỡ, người này bị đăng xuất ngay và không đăng nhập lại được. Mọi trang khác của họ cũng hiện thông báo đã bị gỡ. Mở khoá được ở mục Tài khoản.", "The page is taken down, and this person is signed out at once and can't sign in again. All their other pages show as taken down too. You can reinstate them under Accounts."),
+      confirmLabel: tr("Gỡ và khoá", "Take down and suspend"), destructive: true, reason: { label: tr("Lý do (ghi vào nhật ký)", "Reason (goes into the activity log)"), initial: REASONS[r.reason] || "" },
     });
     if (reason === false) return;
     try {
       await api(`admin/users/${r.user_id}/ban`, { method: "POST", json: { reason } });
       if (!r.hidden_at) await api("admin/pages/bulk", { method: "POST", json: { ids: [r.page_id], action: "hide", reason } });
       await resolve(r, "khoa-tai-khoan");
-      toast.success(`Đã gỡ trang và khoá ${r.user_email}.`);
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Chưa làm được."); }
+      toast.success(tr(`Đã gỡ trang và khoá ${r.user_email}.`, `Page taken down, ${r.user_email} suspended.`));
+    } catch (e) { toast.error(e instanceof Error ? e.message : tr("Chưa làm được.", "That didn't work.")); }
     refresh();
   };
   const skip = async (r: Report) => {
-    try { await resolve(r, "bo-qua"); toast.success("Đã bỏ qua các báo cáo về trang này."); } catch (e) { toast.error(e instanceof Error ? e.message : "Chưa làm được."); }
+    try { await resolve(r, "bo-qua"); toast.success(tr("Đã bỏ qua các báo cáo về trang này.", "Dismissed the reports about this page.")); } catch (e) { toast.error(e instanceof Error ? e.message : tr("Chưa làm được.", "That didn't work.")); }
     refresh();
   };
 
   return (
     <>
-      <PageHeader title="Báo cáo chờ xử lý" desc="Mở trang để tự kiểm tra trước khi gỡ. Một quyết định đóng mọi báo cáo về cùng trang." />
+      <PageHeader title={tr("Báo cáo chờ xử lý", "Open reports")} desc={tr("Mở trang để tự kiểm tra trước khi gỡ. Một quyết định đóng mọi báo cáo về cùng trang.", "Open the page and check it yourself before taking it down. One decision closes every report about the same page.")} />
       {q.isPending ? <Card className="py-0"><RowsSkeleton rows={3} /></Card>
-        : q.isError ? <ErrorState title="Không tải được báo cáo" error={q.error} onRetry={() => q.refetch()} />
-        : !groups.size ? <Card className="py-0"><EmptyState icon={CircleCheck} title="Không có báo cáo nào cần xử lý">Khi người xem bấm “Báo vi phạm” trên một trang, báo cáo sẽ hiện ở đây.</EmptyState></Card>
+        : q.isError ? <ErrorState title={tr("Không tải được báo cáo", "Couldn't load the reports")} error={q.error} onRetry={() => q.refetch()} />
+        : !groups.size ? <Card className="py-0"><EmptyState icon={CircleCheck} title={tr("Không có báo cáo nào cần xử lý", "No reports to deal with")}>{tr("Khi người xem bấm “Báo vi phạm” trên một trang, báo cáo sẽ hiện ở đây.", "When a viewer presses “Report abuse” on a page, the report appears here.")}</EmptyState></Card>
         : (
           <div className="grid gap-3">
             {[...groups.values()].map((list) => {
@@ -64,21 +65,21 @@ export default function Reports() {
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="mr-auto min-w-0">
                       <h2 className="flex flex-wrap items-center gap-2 font-semibold">
-                        {r.page_name ? <a href={`${viewOrigin}/${r.page_id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">{r.page_name}<ExternalLink className="size-3.5 text-muted-foreground" /></a> : <span>{r.page_id} <Badge variant="secondary">đã bị xoá</Badge></span>}
-                        <Badge className="bg-danger-soft text-destructive">{list.length} báo cáo</Badge>
-                        {r.hidden_at && <Badge variant="secondary">Đã gỡ</Badge>}
-                        {r.banned_at && <Badge className="bg-danger-soft text-destructive">Tài khoản đã khoá</Badge>}
+                        {r.page_name ? <a href={`${viewOrigin}/${r.page_id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">{r.page_name}<ExternalLink className="size-3.5 text-muted-foreground" /></a> : <span>{r.page_id} <Badge variant="secondary">{tr("đã bị xoá", "deleted")}</Badge></span>}
+                        <Badge className="bg-danger-soft text-destructive">{list.length}{tr(" báo cáo", ` ${many(list.length, "report", "reports")}`)}</Badge>
+                        {r.hidden_at && <Badge variant="secondary">{tr("Đã gỡ", "Taken down")}</Badge>}
+                        {r.banned_at && <Badge className="bg-danger-soft text-destructive">{tr("Tài khoản đã khoá", "Account suspended")}</Badge>}
                       </h2>
                       <p className="mt-0.5 text-[13px] text-muted-foreground">
                         <span className="font-mono">{r.page_id}</span>
-                        {r.user_email && <> · của <Link to={`/quan-tri/tai-khoan/${r.user_id}`} className="text-foreground hover:underline">{r.user_email}</Link></>}
-                        <span title={fullDate(r.created_at)}> · báo gần nhất {ago(r.created_at)}</span>
+                        {r.user_email && <>{tr(" · của ", " · by ")}<Link to={`/quan-tri/tai-khoan/${r.user_id}`} className="text-foreground hover:underline">{r.user_email}</Link></>}
+                        <span title={fullDate(r.created_at)}>{tr(" · báo gần nhất ", " · last reported ")}{ago(r.created_at)}</span>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {r.page_name && !r.hidden_at && <Button variant="outline" size="sm" className="text-destructive hover:bg-danger-soft hover:text-destructive" onClick={() => hide(r)}><Ban />Gỡ trang</Button>}
-                      {r.user_id && !r.banned_at && <Button variant="outline" size="sm" className="text-destructive hover:bg-danger-soft hover:text-destructive" onClick={() => ban(r)}><UserX />Gỡ và khoá</Button>}
-                      <Button variant="outline" size="sm" onClick={() => skip(r)}>Bỏ qua</Button>
+                      {r.page_name && !r.hidden_at && <Button variant="outline" size="sm" className="text-destructive hover:bg-danger-soft hover:text-destructive" onClick={() => hide(r)}><Ban />{tr("Gỡ trang", "Take down")}</Button>}
+                      {r.user_id && !r.banned_at && <Button variant="outline" size="sm" className="text-destructive hover:bg-danger-soft hover:text-destructive" onClick={() => ban(r)}><UserX />{tr("Gỡ và khoá", "Take down and suspend")}</Button>}
+                      <Button variant="outline" size="sm" onClick={() => skip(r)}>{tr("Bỏ qua", "Dismiss")}</Button>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">{reasons.map((x) => <Badge key={x} variant="outline">{REASONS[x] || x} · {list.filter((y) => y.reason === x).length}</Badge>)}</div>

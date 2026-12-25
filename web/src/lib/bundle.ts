@@ -3,6 +3,7 @@
 import { gallery, KIND_NAME, kindOf, linksTo, localImports, moduleRefs, Refusal, renameRefs, site, toPage, withoutSource, type Kind, type Local } from "./convert";
 import { decodeHtml, findMissing, MAX_BYTES, prepare, type Prepared } from "./html";
 import { canShrink, shrink, withoutExif } from "./images";
+import { many, tr } from "./i18n";
 
 export type Entry = { path: string; file: File };
 // One future link. `pages` is the file it is made from; or several that link to each other, the first page first; or the pictures of a gallery.
@@ -24,7 +25,7 @@ const loose = (e: Entry) => !e.path.includes("/"); // picked on its own rather t
 const mimeOf = (e: Entry) => (e.file.type.startsWith("image/") ? e.file.type : MIME[ext(e.path)] || e.file.type || "application/octet-stream");
 const textOf = async (e: Entry) => decodeHtml(await e.file.arrayBuffer()).html;
 const MAX_UNZIPPED = 60 * 1024 * 1024, MAX_FILES = 2000;
-const TOO_MANY = `Thư mục có hơn ${MAX_FILES} file. Chỉ chọn thư mục chứa trang đã hoàn chỉnh, thường tên là dist hoặc build.`;
+const TOO_MANY = tr(`Thư mục có hơn ${MAX_FILES} file. Chỉ chọn thư mục chứa trang đã hoàn chỉnh, thường tên là dist hoặc build.`, `This folder has more than ${MAX_FILES} files. Choose only the folder with the finished page, usually called dist or build.`);
 
 /* ---------- collecting ---------- */
 // Must be called synchronously inside the drop event: the browser empties dataTransfer right after it.
@@ -58,7 +59,7 @@ export function pasted(kind: Kind, text: string, name = ""): Bundle {
       : kind === "md" || kind === "text" ? text.split("\n").map((l) => l.replace(/^[\s#>*+-]+|[*_`~]/g, "").trim()).find(Boolean)
       : kind === "html" ? new DOMParser().parseFromString(text, "text/html").querySelector("h1")?.textContent : null;
     const ending = { html: "html", md: "md", react: "jsx", table: /^[^\n]*\t/.test(text) ? "tsv" : "csv", json: "json", image: "svg", code: "txt", text: "txt" }[kind];
-    name = `${(start ?? "").replace(/[\s/\\]+/g, " ").trim().slice(0, 60).trim() || "Trang dán"}.${ending}`;
+    name = `${(start ?? "").replace(/[\s/\\]+/g, " ").trim().slice(0, 60).trim() || tr("Trang dán", "Pasted page")}.${ending}`;
   }
   return { kind, name, pages: [{ path: name, file: new File([text], name) }], assets: [] };
 }
@@ -69,12 +70,12 @@ async function unzip(zip: File): Promise<Entry[]> {
   let total = 0;
   const files = await new Promise<Record<string, Uint8Array>>((ok, no) =>
     unzip(data, { filter: (f) => !f.name.endsWith("/") && !JUNK.test(f.name) && (total += f.originalSize) <= MAX_UNZIPPED }, (e, r) => (e ? no(e) : ok(r))));
-  if (total > MAX_UNZIPPED) throw new Refusal("File .zip giải nén ra quá lớn (hơn 60 MB).");
+  if (total > MAX_UNZIPPED) throw new Refusal(tr("File .zip giải nén ra quá lớn (hơn 60 MB).", "The .zip unpacks to too much data (over 60 MB)."));
   return Object.entries(files).map(([path, bytes]) => ({ path: `${zip.name}/${path}`, file: new File([bytes as BlobPart], fileName(path), { type: MIME[ext(path)] }) }));
 }
 
 /* ---------- which of the files are pages ---------- */
-const PROJECT = "Đây là mã nguồn của một dự án, trình duyệt chưa mở thẳng được. Chạy “npm run build” rồi thả thư mục dist (hoặc build, out) vào đây, hoặc nhờ AI gộp thành một file .html.";
+const PROJECT = tr("Đây là mã nguồn của một dự án, trình duyệt chưa mở thẳng được. Chạy “npm run build” rồi thả thư mục dist (hoặc build, out) vào đây, hoặc nhờ AI gộp thành một file .html.", "This is a project's source code, which a browser can't open as is. Run “npm run build” and drop the dist folder (or build, out) here, or ask an AI to put it all in one .html file.");
 const needsBuild = (html: string) => /<script\b[^>]*\bsrc\s*=\s*["']?[^"'\s>]+\.(tsx?|jsx|vue|svelte)\b/i.test(html) && !/text\/babel/i.test(html);
 
 // Throws a Refusal with a message for the person when there is nothing to make a page from.
@@ -84,7 +85,7 @@ export async function bundlesFrom(entries: Entry[]): Promise<{ bundles: Bundle[]
     if (JUNK.test(e.path)) continue;
     if (!/\.zip$/i.test(e.path)) { all.push(e); continue; }
     try { all.push(...(await unzip(e.file))); }
-    catch (x) { throw x instanceof Refusal ? x : new Refusal(`Không giải nén được ${e.file.name}. File có thể bị hỏng hoặc có mật khẩu.`); }
+    catch (x) { throw x instanceof Refusal ? x : new Refusal(tr(`Không giải nén được ${e.file.name}. File có thể bị hỏng hoặc có mật khẩu.`, `Couldn't unpack ${e.file.name}. The file may be damaged or password protected.`)); }
   }
   if (all.length > MAX_FILES) throw new Refusal(TOO_MANY);
   // A whole project: what its build step made is the site, the rest is source code.
@@ -114,11 +115,11 @@ export async function bundlesFrom(entries: Entry[]): Promise<{ bundles: Bundle[]
   // No page among them: every file is shown for what it is, and pictures share one.
   const pics = of("image"), rest = all.filter((e) => !pics.includes(e) && kindOf(e.path));
   const skipped = all.filter((e) => !kindOf(e.path)).map((e) => fileName(e.path));
-  if (!pics.length && !rest.length) throw new Refusal(`Chưa mở được ${skipped.length === 1 ? skipped[0] : "loại file này"}. Nhận ${Object.values(KIND_NAME).join(", ")} và .zip.`);
+  if (!pics.length && !rest.length) throw new Refusal(tr(`Chưa mở được ${skipped.length === 1 ? skipped[0] : "loại file này"}. Nhận ${Object.values(KIND_NAME).join(", ")} và .zip.`, `Can't open ${skipped.length === 1 ? skipped[0] : tr("loại file này", "this type of file")}. Anyview takes ${Object.values(KIND_NAME).join(", ")} and .zip.`));
   const folder = pics.length && dirOf(pics[0].path).split("/").at(-2);
   return {
     bundles: [
-      ...(pics.length ? [{ kind: "image" as const, name: pics.length === 1 ? fileName(pics[0].path) : folder ? folder.replace(/\.zip$/i, "") : `${pics.length} ảnh`, pages: pics.sort((a, b) => a.path.localeCompare(b.path, "vi", { numeric: true })), assets: [] }] : []),
+      ...(pics.length ? [{ kind: "image" as const, name: pics.length === 1 ? fileName(pics[0].path) : folder ? folder.replace(/\.zip$/i, "") : tr(`${pics.length} ảnh`, `${pics.length} ${many(pics.length, "image", "images")}`), pages: pics.sort((a, b) => a.path.localeCompare(b.path, "vi", { numeric: true })), assets: [] }] : []),
       ...rest.map((e) => single(e, [])),
     ],
     skipped,
@@ -244,7 +245,7 @@ function inliner(assets: Entry[]) {
     if (!hit) return null;
     used.add(hit);
     const kind = ext(hit.path);
-    if (/^(scss|sass|less|vue|svelte)$/.test(kind)) throw new Refusal(`${fileName(from)} dùng ${fileName(hit.path)}, loại file trình duyệt không đọc được. ${PROJECT}`);
+    if (/^(scss|sass|less|vue|svelte)$/.test(kind)) throw new Refusal(tr(`${fileName(from)} dùng ${fileName(hit.path)}, loại file trình duyệt không đọc được. ${PROJECT}`, `${fileName(from)} uses ${fileName(hit.path)}, a type of file browsers can't read. ${PROJECT}`));
     if (kind === "css") return { path: hit.path, css: await css(hit, [hit]) };
     if (kind === "json") return { path: hit.path, code: `export default ${await textOf(hit)}` };
     if (/^m?[jt]sx?$/.test(kind)) return { path: hit.path, code: await strings(await textOf(hit), hit.path) };

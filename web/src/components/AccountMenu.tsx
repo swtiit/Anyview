@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { ChevronDown, FileText, Home, LogOut, MonitorX, Plug } from "lucide-react";
+import { ChevronDown, FileText, Home, Languages, LogOut, MonitorX, Plug } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { num, size } from "@/lib/format";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { OTHER, setLang, TERMS, tr } from "@/lib/i18n";
 
 function Meter({ label, n, max, fmt = num }: { label: string; n: number; max: number | null; fmt?: (x: number) => string }) {
   const pct = max ? Math.min(100, (n / max) * 100) : 0;
@@ -30,37 +31,38 @@ export function AccountMenu({ me, usage }: { me: Me; usage: { bytes: number; pag
   const u = me.user;
   const logout = async () => {
     try { await api("logout", { method: "POST" }); location.assign("/"); } // a full load, so nothing of this account stays in memory
-    catch (e) { toast.error(e instanceof Error ? e.message : "Chưa đăng xuất được. Thử lại sau."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : tr("Chưa đăng xuất được. Thử lại sau.", "Couldn't sign you out. Try again in a moment.")); }
   };
   const logoutAll = async () => {
-    if ((await confirm({ title: "Đăng xuất khỏi mọi thiết bị?", description: "Mọi trình duyệt đang đăng nhập tài khoản này, kể cả trình duyệt này, sẽ phải đăng nhập lại. Link đã gửi và khoá API vẫn dùng được.", confirmLabel: "Đăng xuất tất cả" })) === false) return;
+    if ((await confirm({ title: tr("Đăng xuất khỏi mọi thiết bị?", "Sign out of all devices?"), description: tr("Mọi trình duyệt đang đăng nhập tài khoản này, kể cả trình duyệt này, sẽ phải đăng nhập lại. Link đã gửi và khoá API vẫn dùng được.", "Every browser signed in to this account, including this one, will have to sign in again. Shared links and API keys keep working."), confirmLabel: tr("Đăng xuất tất cả", "Sign out everywhere") })) === false) return;
     try { await api("logout-all", { method: "POST" }); location.assign("/"); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Chưa đăng xuất được. Thử lại sau."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : tr("Chưa đăng xuất được. Thử lại sau.", "Couldn't sign you out. Try again in a moment.")); }
   };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-9 gap-1 px-1.5" aria-label="Tài khoản và hạn mức">
+        <Button variant="ghost" className="h-9 gap-1 px-1.5" aria-label={tr("Tài khoản và hạn mức", "Account and limits")}>
           <UserAvatar name={u.name} email={u.email} picture={u.picture} className="size-7" /><ChevronDown className="size-4 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel className="flex items-center gap-3 py-2 font-normal">
           <UserAvatar name={u.name} email={u.email} picture={u.picture} className="size-9" />
-          <span className="min-w-0"><span className="block truncate font-semibold">{u.name || "Tài khoản"}</span><span className="block truncate text-[13px] text-muted-foreground">{u.email}</span></span>
+          <span className="min-w-0"><span className="block truncate font-semibold">{u.name || tr("Tài khoản", "Account")}</span><span className="block truncate text-[13px] text-muted-foreground">{u.email}</span></span>
         </DropdownMenuLabel>
         <div className="grid gap-3 px-2 pt-1 pb-3">
-          <Meter label="Dung lượng" n={usage.bytes} max={me.limits.bytes} fmt={size} />
-          <Meter label="Số trang" n={usage.pages} max={me.limits.pages} />
-          <Meter label="Tải lên hôm nay" n={usage.today} max={me.limits.perDay} />
+          <Meter label={tr("Dung lượng", "Storage")} n={usage.bytes} max={me.limits.bytes} fmt={size} />
+          <Meter label={tr("Số trang", "Pages")} n={usage.pages} max={me.limits.pages} />
+          <Meter label={tr("Tải lên hôm nay", "Uploads today")} n={usage.today} max={me.limits.perDay} />
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild><Link to="/ket-noi"><Plug />Kết nối AI và API</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><Link to="/gioi-thieu"><Home />Trang giới thiệu</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><a href="/quy-dinh.html"><FileText />Quy định sử dụng</a></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to="/ket-noi"><Plug />{tr("Kết nối AI và API", "AI and API access")}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to="/gioi-thieu"><Home />{tr("Trang giới thiệu", "About Anyview")}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><a href={TERMS}><FileText />{tr("Quy định sử dụng", "Terms of use")}</a></DropdownMenuItem>
+        <DropdownMenuItem lang={OTHER.lang} onSelect={() => setLang(OTHER.lang)}><Languages />{OTHER.name}</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={logout}><LogOut />Đăng xuất</DropdownMenuItem>
-        <DropdownMenuItem onSelect={logoutAll}><MonitorX />Đăng xuất mọi thiết bị</DropdownMenuItem>
+        <DropdownMenuItem onSelect={logout}><LogOut />{tr("Đăng xuất", "Sign out")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={logoutAll}><MonitorX />{tr("Đăng xuất mọi thiết bị", "Sign out of all devices")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,5 +1,7 @@
 # Anyview
 
+> **English:** Upload a file (HTML, Markdown, CSV, React…) and get a link to send; the recipient needs no account. The app, the viewer's screens and the server's messages are in Vietnamese and English. The rest of this file is in Vietnamese.
+
 Đưa một file lên (HTML, Markdown, CSV, React…), nhận một link để gửi người khác xem. Người nhận không cần tài khoản.
 
 - App: https://anyview.hoasitom.io.vn
@@ -15,6 +17,7 @@
 - Khoá API để đăng và thay trang từ `curl`, hoặc từ Claude Code, Cursor, VS Code qua MCP (`/mcp`). Hướng dẫn nằm ở trang `/ket-noi` trong app.
 - Người xem bấm "Báo vi phạm"; chủ app gỡ trang, khoá tài khoản ở trang Quản trị (số liệu, mọi trang, tài khoản, nhật ký thao tác).
 - Hạn mức: 10 MB/trang, 100 MB và 200 trang/tài khoản, 30 lần tải lên/ngày, tổng 9 GB.
+- Tiếng Việt và tiếng Anh: theo ngôn ngữ trình duyệt, đổi được ở menu tài khoản, trang giới thiệu và các màn của trang xem.
 
 Trang tải lên chạy trong sandbox với origin riêng: không đọc được trang khác, cookie hay app nào cùng tên miền.
 `localStorage` và cookie của trang vẫn gọi được nhưng chỉ nằm trong bộ nhớ, tải lại là mất.
@@ -26,11 +29,13 @@ Trang tải lên chạy trong sandbox với origin riêng: không đọc đượ
 | `web/` | Giao diện: React 19, Vite, TypeScript, Tailwind 4, shadcn/ui, TanStack Query/Table, Recharts. Build ra `admin/public/`. |
 | `admin/` | API (`/api/*`), đăng nhập Google, quản trị. Migration trong `admin/migrations/`. |
 | `xem/` | Trả trang HTML cho người nhận, màn nhập mật khẩu, form báo vi phạm. |
-| `shared/` | Dùng chung: ký cookie, hạn mức, đếm số lần thử, đoạn script chèn vào trang trong sandbox. |
+| `shared/` | Dùng chung: ký cookie, hạn mức, đếm số lần thử, đoạn script chèn vào trang trong sandbox, chọn ngôn ngữ. |
 | `server/` | Chạy `admin` và `xem` trong một process Node: SQLite thay D1, thư mục thay R2, sao lưu. Không có dependency. |
 | `deploy/` | Dockerfile và compose cho VPS. |
 
 `admin` và `xem` viết theo kiểu Cloudflare Workers (`fetch(req, env, ctx)`) nhưng từ bản này chỉ chạy và kiểm thử trên Node. Bản Workers cuối cùng là commit `7123e11`.
+
+Chữ hiện cho người dùng viết cả hai ngôn ngữ ngay tại chỗ dùng: `tr("Việt", "English")` trong `web/src` (`lib/i18n.ts`), `t("Việt", "English")` ở máy chủ (`shared/lang.js`).
 
 ## Chạy trên máy
 

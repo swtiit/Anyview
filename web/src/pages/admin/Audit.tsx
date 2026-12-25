@@ -11,11 +11,12 @@ import { fullDate } from "@/lib/format";
 import type { AuditEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ACTIONS, PageHeader } from "./shared";
+import { tr } from "@/lib/i18n";
 
 const DESTRUCTIVE = new Set(["xoa-trang", "xoa-het-trang", "khoa", "go-trang"]);
 
 export function AuditList({ entries }: { entries: AuditEntry[] }) {
-  if (!entries.length) return <Card className="py-0"><EmptyState icon={History} title="Chưa có thao tác nào">Gỡ, xoá, khoá, mở khoá đều được ghi lại ở đây.</EmptyState></Card>;
+  if (!entries.length) return <Card className="py-0"><EmptyState icon={History} title={tr("Chưa có thao tác nào", "Nothing has been done yet")}>{tr("Gỡ, xoá, khoá, mở khoá đều được ghi lại ở đây.", "Every takedown, deletion, suspension and reinstatement is recorded here.")}</EmptyState></Card>;
   return (
     <Card className="gap-0 py-0">
       <ol>
@@ -27,7 +28,7 @@ export function AuditList({ entries }: { entries: AuditEntry[] }) {
               {a.target_type === "user"
                 ? <Link to={`/quan-tri/tai-khoan/${a.target_id}`} className="hover:underline">{a.detail || a.target_id}</Link>
                 : <span>{a.detail || a.target_id}</span>}
-              <span className="mt-0.5 block text-xs text-muted-foreground">bởi {a.actor_email}{a.target_type === "page" && <> · trang <span className="font-mono">{a.target_id}</span></>}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{tr("bởi ", "by ")}{a.actor_email}{a.target_type === "page" && <>{tr(" · trang ", " · page ")}<span className="font-mono">{a.target_id}</span></>}</span>
             </span>
           </li>
         ))}
@@ -42,16 +43,16 @@ export default function Audit() {
   const rows = useMemo(() => (q.data ?? []).filter((a) => action === "all" || a.action === action), [q.data, action]);
   return (
     <>
-      <PageHeader title="Nhật ký" desc="Mọi lần gỡ, xoá, khoá và mở khoá, mới nhất ở trên. Giữ 1.000 dòng gần nhất.">
+      <PageHeader title={tr("Nhật ký", "Activity log")} desc={tr("Mọi lần gỡ, xoá, khoá và mở khoá, mới nhất ở trên. Giữ 1.000 dòng gần nhất.", "Every takedown, deletion, suspension and reinstatement, newest first. The last 1,000 entries are kept.")}>
         <Select value={action} onValueChange={setAction}>
-          <SelectTrigger className="w-48" aria-label="Lọc theo thao tác"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-48" aria-label={tr("Lọc theo thao tác", "Filter by action")}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Mọi thao tác</SelectItem>
+            <SelectItem value="all">{tr("Mọi thao tác", "All actions")}</SelectItem>
             {Object.entries(ACTIONS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
           </SelectContent>
         </Select>
       </PageHeader>
-      {q.isPending ? <Card className="py-0"><RowsSkeleton /></Card> : q.isError ? <ErrorState title="Không tải được nhật ký" error={q.error} onRetry={() => q.refetch()} /> : <AuditList entries={rows} />}
+      {q.isPending ? <Card className="py-0"><RowsSkeleton /></Card> : q.isError ? <ErrorState title={tr("Không tải được nhật ký", "Couldn't load the activity log")} error={q.error} onRetry={() => q.refetch()} /> : <AuditList entries={rows} />}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Reading an uploaded .html file in the browser, before it goes to the worker.
 export const MAX_BYTES = 10 * 1024 * 1024;
 const PBKDF2_ITER = 100_000; // the most Cloudflare Workers' WebCrypto allows; the viewer page uses the same
@@ -27,8 +28,8 @@ export function decodeHtml(buf: ArrayBuffer): { html: string; charset: string; n
   } catch { /* not UTF-8 */ }
   const own = other && read(other);
   if (own) return own;
-  if (said && !other) return { html: new TextDecoder("utf-8").decode(b), charset: "utf-8", note: "File ghi là UTF-8 nhưng có ký tự hỏng; vài chữ có thể hiện sai." };
-  return { ...read("windows-1258")!, note: "File không phải UTF-8, đã đọc theo bảng mã Windows-1258 (tiếng Việt)." };
+  if (said && !other) return { html: new TextDecoder("utf-8").decode(b), charset: "utf-8", note: tr("File ghi là UTF-8 nhưng có ký tự hỏng; vài chữ có thể hiện sai.", "The file says it is UTF-8 but has broken characters in it; a few letters may look wrong.") };
+  return { ...read("windows-1258")!, note: tr("File không phải UTF-8, đã đọc theo bảng mã Windows-1258 (tiếng Việt).", "The file isn't UTF-8, so it was read as Windows-1258 (Vietnamese).") };
 }
 const declaredCharset = (html: string) => /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(html)?.[1].toLowerCase();
 // Pages are kept as UTF-8. Saved to disk, one that still says otherwise in its <meta> needs a byte order mark to be read right.

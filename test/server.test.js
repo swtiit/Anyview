@@ -684,3 +684,57 @@ test("bản sao lưu đủ file dù có trang bị xoá giữa chừng, và mở
   assert.equal(res.statusCode, 200);
   await copy.close();
 });
+
+test("hai ngôn ngữ: theo trình duyệt, cookie thắng, không nói gì thì tiếng Việt", async () => {
+  const err = async (headers) => (await call(APP, "GET", "/api/me", { headers })).json().error;
+  assert.match(await err({}), /^Bạn chưa đăng nhập/);
+  assert.match(await err({ "accept-language": "en-US,en;q=0.9" }), /^You aren't signed in/);
+  assert.match(await err({ "accept-language": "en-US,en;q=0.9,vi;q=0.8" }), /^Bạn chưa đăng nhập/);
+  assert.match(await err({ "accept-language": "vi-VN", cookie: "x=1; lang=en" }), /^You aren't signed in/);
+  assert.match(await err({ "accept-language": "en", cookie: "lang=vi" }), /^Bạn chưa đăng nhập/);
+
+  // Two requests at once each keep their own language.
+  const both = await Promise.all(Array.from({ length: 20 }, (_, i) => call(VIEW, "GET", "/khongcotrang", { headers: { "accept-language": i % 2 ? "en" : "vi" } })));
+  both.forEach((r, i) => assert.ok(r.status === 404 && r.text.includes(i % 2 ? '<html lang="en">' : '<html lang="vi">') && r.text.includes(i % 2 ? "This page isn't here" : "Trang này không còn ở đây")));
+
+  // Refusals from deep inside an upload speak it too.
+  const bo = await login("bo@example.com");
+  const empty = await bo.send("POST", "/api/pages", "", { "accept-language": "en", "x-meta": "%7B%7D" });
+  assert.equal(empty.json().error, "The file is empty.");
+  app.DB.raw.prepare("INSERT INTO upload_days (user_id, day, n) SELECT id, ?, ? FROM users WHERE email = 'bo@example.com' ON CONFLICT (user_id, day) DO UPDATE SET n = excluded.n").run(new Date().toISOString().slice(0, 10), LIMITS.perDay);
+  const many = await bo.send("POST", "/api/pages", HTML, { "accept-language": "en" });
+  assert.equal(many.status, 429);
+  assert.match(many.json().error, /^You can upload up to 30 times a day/);
+  consistent();
+});
+
+test("đổi ngôn ngữ ở trang xem: đặt cookie, chỉ quay về trang của chính host này", async () => {
+  const an = await login("an@example.com");
+  const { id } = (await an.upload(HTML)).json().page;
+  await an.send("PATCH", `/api/pages/${id}`, { pass: { salt: "c2FsdA==", proof: "bi-mat" } });
+  const gate = await view(id, { "accept-language": "en" });
+  assert.ok(gate.text.includes("This page needs a password") && gate.text.includes(`/_treo/lang?to=vi&amp;ve=%2F${id}`));
+  const go = (q) => call(VIEW, "GET", `/_treo/lang?${q}`);
+  const r = await go(`to=vi&ve=%2F${id}`);
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.location, `/${id}`);
+  assert.match(r.headers["set-cookie"][0], /^lang=vi; Path=\//);
+  assert.ok((await view(id, { "accept-language": "en", cookie: r.headers["set-cookie"][0].split(";")[0] })).text.includes("Trang này cần mật khẩu"));
+  for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "/a/b", "/a%0d%0ax:1", "javascript:alert(1)", ""]) assert.equal((await go(`to=en&ve=${bad.includes("%") ? bad : encodeURIComponent(bad)}`)).headers.location, "/", bad);
+  assert.match((await go("to=<x>&ve=%2Fa")).headers["set-cookie"][0], /^lang=vi;/);
+});
+
+test("hạn dùng: đặt, hết hạn thì link đóng và nói đúng ngày theo từng ngôn ngữ, bỏ thì mở lại", async () => {
+  const an = await login("an@example.com");
+  const { id } = (await an.upload(HTML)).json().page, at = Date.now() + 86400_000;
+  assert.equal((await an.send("PATCH", `/api/pages/${id}`, { expiresAt: at })).json().page.expiresAt, at);
+  assert.equal((await view(id)).status, 200);
+  assert.equal((await an.send("PATCH", `/api/pages/${id}`, { expiresAt: -1 })).status, 400);
+  await an.send("PATCH", `/api/pages/${id}`, { expiresAt: Date.UTC(2026, 0, 2, 3, 4) });
+  const en = await view(id, { "accept-language": "en" });
+  assert.equal(en.status, 410);
+  assert.match(en.text, /until 2 Jan 2026, 10:04 \(Vietnam time\)/);
+  assert.match((await view(id)).text, /chỉ xem được đến .*2026.* \(giờ Việt Nam\)/);
+  assert.equal((await an.send("PATCH", `/api/pages/${id}`, { expiresAt: null })).json().page.expiresAt, null);
+  assert.equal((await view(id)).status, 200);
+});

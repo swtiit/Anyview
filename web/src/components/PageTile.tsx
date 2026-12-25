@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { kindOf, sourceOf } from "@/lib/convert";
 import type { Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { tr } from "@/lib/i18n";
 
 // Past this size a thumbnail costs more to download and lay out than it is worth.
 const THUMB_MAX = 1024 * 1024;
@@ -60,5 +61,5 @@ export function Sheet({ page: { id, version, size: bytes, file } }: { page: Page
 }
 
 export function TilesSkeleton() {
-  return <div className={TILES} aria-busy="true" aria-label="Đang tải">{Array.from({ length: 6 }, (_, i) => <div key={i}><Skeleton className="aspect-[16/11] w-full rounded-xl" /><Skeleton className="mt-4 h-4 w-3/5" /><Skeleton className="mt-2 h-3 w-2/5" /></div>)}</div>;
+  return <div className={TILES} aria-busy="true" aria-label={tr("Đang tải", "Loading")}>{Array.from({ length: 6 }, (_, i) => <div key={i}><Skeleton className="aspect-[16/11] w-full rounded-xl" /><Skeleton className="mt-4 h-4 w-3/5" /><Skeleton className="mt-2 h-3 w-2/5" /></div>)}</div>;
 }

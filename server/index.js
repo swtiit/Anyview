@@ -11,12 +11,15 @@ import { fileURLToPath } from "node:url";
 import { constants, createBrotliCompress, createGzip } from "node:zlib";
 import admin from "../admin/src/index.js";
 import xem from "../xem/src/index.js";
+import { pickLang } from "../shared/lang.js";
 import { MAX_BYTES } from "../shared/lib.js";
 import { assets } from "./assets.js";
 import { Database } from "./d1.js";
 import { Bucket } from "./files.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+// For the few answers given before a request reaches either worker.
+const say = (req, vi, en) => (pickLang(req.headers.cookie, req.headers["accept-language"]) === "en" ? en : vi);
 const SMALL_BODY = 64 * 1024; // everything but a page upload
 const MCP_BODY = 3 * 1024 * 1024; // an AI agent's call, with the page's HTML inside
 
@@ -78,7 +81,7 @@ export function createApp(env) {
   const server = http.createServer((req, res) => {
     handle(req, res).catch((e) => {
       if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "ABORT_ERR"].includes(e?.code)) console.error(e);
-      if (res.headersSent) res.destroy(); else plain(res, 500, "Máy chủ gặp lỗi.");
+      if (res.headersSent) res.destroy(); else plain(res, 500, say(req, "Máy chủ gặp lỗi.", "Something went wrong on the server."));
     });
   });
   // Longer than the proxy in front keeps its connections (Traefik: 90 s). The other way round, it now and then sends an
@@ -88,7 +91,7 @@ export function createApp(env) {
   async function handle(req, res) {
     if (req.url === "/up") { DB.raw.prepare("SELECT 1").get(); return plain(res, 200, "ok"); }
     const site = sites[(req.headers.host || "").toLowerCase()];
-    if (!site || !req.url.startsWith("/")) return plain(res, 404, "Không có trang này.");
+    if (!site || !req.url.startsWith("/")) return plain(res, 404, say(req, "Không có trang này.", "There is no such page."));
     // Cloudflare says how the visitor connected; the tunnel itself always arrives as plain http.
     if (site.origin.startsWith("https:") && /"scheme":\s*"http"/.test(req.headers["cf-visitor"] || "")) {
       res.writeHead(301, { location: site.origin + req.url }).end();
@@ -101,7 +104,7 @@ export function createApp(env) {
     if (hasBody && Number(req.headers["content-length"] || 0) > max) {
       await discard(req);
       res.setHeader("content-type", "application/json; charset=utf-8");
-      res.writeHead(413).end(JSON.stringify({ error: upload ? "File vượt giới hạn 10 MB." : "Yêu cầu quá lớn." }));
+      res.writeHead(413).end(JSON.stringify({ error: upload ? say(req, "File vượt giới hạn 10 MB.", "The file is over the 10 MB limit.") : say(req, "Yêu cầu quá lớn.", "The request is too large.") }));
       return;
     }
     const headers = new Headers();
