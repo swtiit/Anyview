@@ -212,13 +212,17 @@ function switchLang(url) {
   const to = url.searchParams.get("to") === "en" ? "en" : "vi", back = url.searchParams.get("ve") || "";
   return new Response(null, { status: 303, headers: { location: BACK.test(back) ? back : "/", "cache-control": "no-store", "set-cookie": `lang=${to}; Path=/; Max-Age=31536000; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}` } });
 }
-const other = (back) => (BACK.test(back) ? `<p class="solo-foot"><a href="/_treo/lang?to=${t("en", "vi")}&amp;ve=${encodeURIComponent(back)}" lang="${t("en", "vi")}" rel="nofollow">${t("English", "Tiếng Việt")}</a></p>` : "");
+// The flag of the language it leads to; the same drawings as web/src/components/LangPicker.tsx.
+const flag = (l) => `<svg viewBox="0 0 60 40" aria-hidden="true">${l === "vi"
+  ? '<path fill="#da251d" d="M0 0h60v40H0z"/><path fill="#ff0" d="m30 8 2.7 8.3h8.7l-7 5.1 2.6 8.3-7-5.1-7 5.1 2.6-8.3-7-5.1h8.7z"/>'
+  : '<path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#c8102e" stroke-width="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/>'}</svg>`;
+const other = (back) => (BACK.test(back) ? `<a class="lang" href="/_treo/lang?to=${t("en", "vi")}&amp;ve=${encodeURIComponent(back)}" lang="${t("en", "vi")}" rel="nofollow">${flag(t("en", "vi"))}${t("English", "Tiếng Việt")}</a>` : "");
 
 function screen(status, title, inner, { head = "", back = "" } = {}) {
   const html = `<!doctype html><html lang="${lang()}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(title)} – Anyview</title><link rel="icon" href="/_treo/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/_treo/theme.css"><link rel="stylesheet" href="/_treo/screens.css">${head}</head>
-<body><main class="solo"><div class="solo-box"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>Anyview</div>${inner}${other(back)}</div></main></body></html>`;
+<body><main class="solo"><div class="solo-box"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>Anyview${other(back)}</div>${inner}</div></main></body></html>`;
   return new Response(html, {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "frame-ancestors 'none'", ...securityHeaders },

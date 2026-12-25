@@ -3,11 +3,12 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LangPicker } from "@/components/LangPicker";
 import { Brand } from "@/components/Brand";
 import { CodeBlock } from "@/components/common";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { OTHER, setLang, TERMS, tr } from "@/lib/i18n";
+import { TERMS, tr } from "@/lib/i18n";
 
 const Stage = lazy(() => import("@/components/Stage"));
 const Kinds = lazy(() => import("@/components/Kinds"));
@@ -49,7 +50,7 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
             <a className={LINK} href="#gioi-han">{tr("Giới hạn", "Limits")}</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="sm" lang={OTHER.lang} onClick={() => setLang(OTHER.lang)}>{OTHER.name}</Button>
+            <LangPicker />
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex"><a href={REPO}>GitHub</a></Button>
             {signedIn ? <Button asChild size="sm" className="rounded-full px-4"><Link to="/">{tr("Trang của tôi", "My pages")}</Link></Button> : google && <Button asChild size="sm" className="rounded-full px-4"><a href="/api/auth/google">{tr("Đăng nhập", "Sign in")}</a></Button>}
           </div>

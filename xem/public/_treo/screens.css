@@ -9,3 +9,6 @@
 .solo-box a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
 .solo-box a:hover { text-decoration-color: var(--ink); }
 textarea.input { font: inherit; font-size: 15px; }
+.solo-box .lang { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; font-weight: 500; letter-spacing: 0; text-decoration: none; }
+.solo-box .lang:hover { text-decoration: underline; }
+.lang svg { width: 21px; height: 14px; border-radius: 2px; }

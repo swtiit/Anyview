@@ -17,7 +17,6 @@ export const tr = <A, B = A>(vi: A, en: B): A | B => (lang === "vi" ? vi : en);
 export const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
 export const TERMS = tr("/quy-dinh.html", "/terms.html");
-export const OTHER = tr({ lang: "en", name: "English" } as const, { lang: "vi", name: "Tiếng Việt" } as const);
 export function setLang(to: Lang) {
   document.cookie = `lang=${to}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
   location.reload();

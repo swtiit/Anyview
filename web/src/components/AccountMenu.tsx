@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { ChevronDown, FileText, Home, Languages, LogOut, MonitorX, Plug } from "lucide-react";
+import { ChevronDown, FileText, Home, LogOut, MonitorX, Plug } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { num, size } from "@/lib/format";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { OTHER, setLang, TERMS, tr } from "@/lib/i18n";
+import { TERMS, tr } from "@/lib/i18n";
 
 function Meter({ label, n, max, fmt = num }: { label: string; n: number; max: number | null; fmt?: (x: number) => string }) {
   const pct = max ? Math.min(100, (n / max) * 100) : 0;
@@ -42,7 +42,7 @@ export function AccountMenu({ me, usage }: { me: Me; usage: { bytes: number; pag
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-9 gap-1 px-1.5" aria-label={tr("Tài khoản và hạn mức", "Account and limits")}>
-          <UserAvatar name={u.name} email={u.email} picture={u.picture} className="size-7" /><ChevronDown className="size-4 text-muted-foreground" />
+          <UserAvatar name={u.name} email={u.email} picture={u.picture} className="size-7" /><ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
@@ -59,7 +59,6 @@ export function AccountMenu({ me, usage }: { me: Me; usage: { bytes: number; pag
         <DropdownMenuItem asChild><Link to="/ket-noi"><Plug />{tr("Kết nối AI và API", "AI and API access")}</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link to="/gioi-thieu"><Home />{tr("Trang giới thiệu", "About Anyview")}</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><a href={TERMS}><FileText />{tr("Quy định sử dụng", "Terms of use")}</a></DropdownMenuItem>
-        <DropdownMenuItem lang={OTHER.lang} onSelect={() => setLang(OTHER.lang)}><Languages />{OTHER.name}</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={logout}><LogOut />{tr("Đăng xuất", "Sign out")}</DropdownMenuItem>
         <DropdownMenuItem onSelect={logoutAll}><MonitorX />{tr("Đăng xuất mọi thiết bị", "Sign out of all devices")}</DropdownMenuItem>

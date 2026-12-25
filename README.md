@@ -17,7 +17,7 @@
 - Khoá API để đăng và thay trang từ `curl`, hoặc từ Claude Code, Cursor, VS Code qua MCP (`/mcp`). Hướng dẫn nằm ở trang `/ket-noi` trong app.
 - Người xem bấm "Báo vi phạm"; chủ app gỡ trang, khoá tài khoản ở trang Quản trị (số liệu, mọi trang, tài khoản, nhật ký thao tác).
 - Hạn mức: 10 MB/trang, 100 MB và 200 trang/tài khoản, 30 lần tải lên/ngày, tổng 9 GB.
-- Tiếng Việt và tiếng Anh: theo ngôn ngữ trình duyệt, đổi được ở menu tài khoản, trang giới thiệu và các màn của trang xem.
+- Tiếng Việt và tiếng Anh: theo ngôn ngữ trình duyệt, đổi được bằng nút cờ ở đầu trang.
 
 Trang tải lên chạy trong sandbox với origin riêng: không đọc được trang khác, cookie hay app nào cùng tên miền.
 `localStorage` và cookie của trang vẫn gọi được nhưng chỉ nằm trong bộ nhớ, tải lại là mất.
