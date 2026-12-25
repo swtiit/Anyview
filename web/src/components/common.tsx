@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageSource } from "@/lib/api";
+import { KIND_COLOR } from "@/components/kind";
 import { kindOf } from "@/lib/convert";
 import { fullDate, isExpired, left, shortDate } from "@/lib/format";
 import type { Page } from "@/lib/types";
@@ -114,8 +115,8 @@ export function Thumb({ page: { id, version, size: bytes, file }, className }: {
     return () => io.disconnect();
   }, [id, version, bytes, label]);
   return (
-    <span ref={ref} aria-hidden="true" className={cn("relative grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded border bg-frame text-muted-foreground/50", className)}>
-      {label ? <span className="font-mono text-[11px] text-muted-foreground">{label}</span>
+    <span ref={ref} aria-hidden="true" style={label ? { background: KIND_COLOR[kindOf(file)!] } : undefined} className={cn("relative grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded border bg-frame text-muted-foreground/50", className)}>
+      {label ? <span className="text-[13px] font-extrabold text-white">{label}</span>
         : html === null ? <FileCode2 className="size-4" />
         : <iframe sandbox="" tabIndex={-1} srcDoc={html} title="" className="pointer-events-none absolute top-0 left-0 h-[880px] w-[1280px] origin-top-left scale-[.05] border-0 bg-white" />}
     </span>

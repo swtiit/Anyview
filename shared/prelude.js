@@ -50,7 +50,7 @@ const REPORT = String.raw`function report(href) {
     const host = document.createElement("div");
     host.style.cssText = "all:initial;position:fixed;right:6px;bottom:6px;z-index:2147483647";
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = '<style>div{display:flex;align-items:center;background:rgba(246,245,241,.92);border:1px solid #bdb9ad;border-radius:14px;font:500 11px/1 system-ui,sans-serif;opacity:.85}a,button{all:unset;box-sizing:border-box;color:#57544c;cursor:pointer;padding:7px 4px 7px 10px}button{padding:7px 10px 7px 4px;font-size:13px}a:focus-visible,button:focus-visible{outline:2px solid #1d6b4a;border-radius:12px}@media print{div{display:none}}</style><div><a target="_blank" rel="noopener nofollow">Báo vi phạm</a><button type="button" aria-label="Ẩn nút báo vi phạm">×</button></div>';
+    root.innerHTML = '<style>div{display:flex;align-items:center;background:rgba(243,245,250,.92);border:1px solid #b7c0d6;border-radius:14px;font:500 11px/1 system-ui,sans-serif;opacity:.85}a,button{all:unset;box-sizing:border-box;color:#3f4966;cursor:pointer;padding:7px 4px 7px 10px}button{padding:7px 10px 7px 4px;font-size:13px}a:focus-visible,button:focus-visible{outline:2px solid #1f3fbf;border-radius:12px}@media print{div{display:none}}</style><div><a target="_blank" rel="noopener nofollow">Báo vi phạm</a><button type="button" aria-label="Ẩn nút báo vi phạm">×</button></div>';
     root.querySelector("a").href = href;
     root.querySelector("button").onclick = () => host.remove();
     document.body.append(host);

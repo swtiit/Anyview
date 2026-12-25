@@ -11,6 +11,7 @@ import { syncColorScheme } from "@/lib/theme";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/800.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import { toast } from "sonner";
 import App from "./App";

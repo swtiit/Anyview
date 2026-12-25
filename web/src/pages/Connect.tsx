@@ -82,7 +82,7 @@ export default function Connect({ me }: { me: Me }) {
             </form>
 
             {made && (
-              <div role="status" className="mt-4 rounded-md border border-primary/40 bg-ok-soft p-3">
+              <div role="status" className="mt-4 rounded-md border border-primary/40 bg-tint p-3">
                 <p className="text-sm font-medium">Khoá “{made.key.name}” chỉ hiện một lần này</p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">Chép ngay vào nơi cần dùng. Các lệnh bên dưới đã điền sẵn khoá. Rời trang này là không xem lại được, chỉ tạo khoá mới được.</p>
                 <div className="mt-2.5 flex gap-1.5">

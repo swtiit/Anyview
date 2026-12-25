@@ -39,8 +39,8 @@ export function sniff(raw: string): { kind: Kind; text: string } {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const base = (name: string) => name.split("/").pop()!.replace(/\.[^.]+$/, "") || name;
 
-const CSS = `:root{color-scheme:light dark;--bg:#fff;--ink:#1c1b18;--dim:#6f6b62;--line:#dcd9d0;--soft:#f6f5f1;--accent:#1d6b4a}
-@media(prefers-color-scheme:dark){:root{--bg:#151513;--ink:#ecebe6;--dim:#9a968c;--line:#34332e;--soft:#1f1f1c;--accent:#6cc59c}}
+const CSS = `:root{color-scheme:light dark;--bg:#fff;--ink:#121a36;--dim:#57607c;--line:#d6dcea;--soft:#f3f5fa;--accent:#1f3fbf}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1424;--ink:#e8ecf8;--dim:#9ba6c4;--line:#2b3554;--soft:#171e33;--accent:#93a9ff}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}`;
 const DOC = `main{max-width:46rem;margin:0 auto;padding:2.5rem 1.25rem 5rem;overflow-wrap:break-word}

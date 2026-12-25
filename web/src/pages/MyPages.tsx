@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ClipboardPaste, CodeXml, Copy, Download, ExternalLink, Eye, FilePlus2, MoreHorizontal, RefreshCw, RotateCw, Search, Trash2, Upload as UploadIcon, X } from "lucide-react";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cachedSource, copyText, EmptyState, ErrorState, primeSource, RowsSkeleton, StatusBadges, Thumb } from "@/components/common";
+import { KindTag } from "@/components/kind";
 import { useConfirm } from "@/components/confirm";
 import { PasswordDialog, ShareDialog, type Sent } from "@/components/PageDialogs";
 import { SourceDialog, type SourceJob } from "@/components/SourceDialog";
@@ -366,11 +367,11 @@ export default function MyPages({ me }: { me: Me }) {
   const hidden = { type: "file", multiple: true, className: "sr-only", tabIndex: -1, "aria-hidden": true } as const;
   const add = (
     <div className="flex gap-2">
-      <Button className="flex-1" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
-      <Button variant="outline" className={cn(empty && "flex-1")} onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
+      <Button className={cn(WALL_CTA, "flex-1")} onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
+      <Button className={WALL_SIDE} onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
     </div>
   );
-  const folder = <button type="button" className="text-foreground underline decoration-input underline-offset-3 hover:decoration-foreground" onClick={() => folderRef.current?.click()}>chọn cả thư mục</button>;
+  const folder = <button type="button" className="font-semibold underline underline-offset-3 hover:decoration-2" onClick={() => folderRef.current?.click()}>chọn cả thư mục</button>;
 
   return (
     <div className="grid h-full grid-rows-[52px_1fr]">
@@ -380,24 +381,27 @@ export default function MyPages({ me }: { me: Me }) {
       <input ref={replaceRef} {...hidden} onChange={picker((list) => { if (replaceTarget.current) replaceWith(replaceTarget.current, list, false); })} />
 
       {empty ? (
-        <main className="relative grid min-h-0 place-items-center overflow-y-auto px-4 py-10">
-          <div className="w-full max-w-md">
-            <h1 className="text-2xl font-semibold tracking-tight text-balance">Đưa một file lên, nhận link gửi người khác xem</h1>
-            <p className="mt-2 mb-6 text-muted-foreground">Người nhận bấm link là xem được ngay trên trình duyệt, không cần tài khoản hay cài gì thêm.</p>
-            {add}
-            <p className="mt-3 text-[13px] text-muted-foreground pointer-coarse:hidden">Hoặc thả file vào cửa sổ này. Trang có ảnh, CSS, JS riêng thì thả cả thư mục, file .zip, hoặc {folder}: tất cả được gộp vào một trang.</p>
-            <dl className="mt-8 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 border-t pt-5 text-[13px]">
-              {FORMATS.map(([k, v]) => <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="text-muted-foreground">{v}</dd></div>)}
-            </dl>
+        <main className="relative min-h-0 overflow-y-auto bg-wall text-wall-ink">
+          <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-x-14 gap-y-10 px-5 py-10 md:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <div>
+              <h1 className="text-[clamp(2.5rem,5.2vw,4.25rem)] leading-[1.08] font-extrabold tracking-[-.035em] text-balance">Thả file vào, gửi link đi</h1>
+              <p className="mt-5 mb-7 max-w-md text-lg">Người nhận bấm link là xem được ngay trên trình duyệt, không cần tài khoản hay cài gì thêm.</p>
+              <div className="flex flex-wrap gap-2.5">
+                <Button className={cn(WALL_CTA, "h-12 text-base has-[>svg]:px-6")} onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
+                <Button className={cn(WALL_SIDE, "h-12 text-base has-[>svg]:px-5")} onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
+              </div>
+              <p className="mt-5 max-w-md text-sm pointer-coarse:hidden">Trang có ảnh, CSS, JS riêng thì thả cả thư mục, file .zip, hoặc {folder}: tất cả gộp vào một trang. Nhận cả JSON, ảnh và mã nguồn.</p>
+            </div>
+            <Suspense fallback={<div className="h-80 md:h-[584px]" />}><Demo /></Suspense>
           </div>
           {drop && <DropHint active icon={FilePlus2} title="Thả để tạo trang mới" />}
         </main>
       ) : (
         <div className="grid min-h-0 md:grid-cols-[minmax(300px,380px)_1fr]">
           <aside className={cn("relative flex min-h-0 flex-col border-r bg-card", selected && "hidden md:flex")} aria-label="Trang của bạn">
-            <div className="p-3 pb-2.5">
+            <div className="mb-3 bg-wall p-3 text-wall-ink">
               {add}
-              <p className="mt-2 text-xs text-muted-foreground pointer-coarse:hidden">Hoặc thả, dán file vào đây, {folder}</p>
+              <p className="mt-2 text-xs pointer-coarse:hidden">Hoặc thả, dán file vào đây, {folder}</p>
             </div>
 
             {pages.length > 0 && (selecting ? (
@@ -448,14 +452,15 @@ export default function MyPages({ me }: { me: Me }) {
                     {q ? `Không có trang nào tên “${q}”${filter !== "all" ? " trong bộ lọc này" : ""}.` : "Bộ lọc này chưa có trang nào."}
                   </EmptyState>
                 ) : visible.map((p) => (
-                  <div key={p.id} aria-current={p.id === selectedId} className={cn("group flex items-center gap-1 border-b pr-1.5 [contain-intrinsic-size:auto_65px] [content-visibility:auto] hover:bg-background", p.id === selectedId && "bg-ok-soft shadow-[inset_3px_0_0_var(--primary)] hover:bg-ok-soft", checked.has(p.id) && "bg-accent")}>
+                  <div key={p.id} aria-current={p.id === selectedId} className={cn("group flex items-center gap-1 border-b pr-1.5 [contain-intrinsic-size:auto_65px] [content-visibility:auto] hover:bg-background", p.id === selectedId && "bg-tint shadow-[inset_3px_0_0_var(--primary)] hover:bg-tint", checked.has(p.id) && "bg-accent")}>
                     <Checkbox aria-label={`Chọn ${p.name}`} checked={checked.has(p.id)} onCheckedChange={() => toggle(p.id)}
                       className={cn("ml-3 shrink-0 transition-opacity", !selecting && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")} />
                     <button className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-2 text-left" onClick={() => { if (selecting) return toggle(p.id); openPage(p.id, isDesktop()); }}>
                       <Thumb page={p} />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{p.name}</span>
+                        <span className="block truncate text-sm font-semibold">{p.name}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <KindTag file={p.file} />
                           <span className="tabular">{size(p.size)}</span>
                           <span title={p.updatedAt ? `Thay file ${fullDate(p.updatedAt)}` : `Tải lên ${fullDate(p.createdAt)}`}>{ago(p.updatedAt || p.createdAt)}</span>
                           {p.views > 0 && <span className="flex items-center gap-1 tabular" title={`${num(p.views)} lượt mở${p.lastViewAt ? `, gần nhất ${ago(p.lastViewAt)}` : ""}`}><Eye className="size-3" aria-hidden="true" />{num(p.views)}<span className="sr-only"> lượt mở</span></span>}
@@ -503,17 +508,13 @@ export default function MyPages({ me }: { me: Me }) {
   );
 }
 
-const FORMATS = [
-  ["HTML", "một file, hoặc cả bộ nhiều trang liên kết với nhau"],
-  ["Markdown", "thành trang đọc, có bảng và sơ đồ Mermaid"],
-  ["React", "file .jsx, .tsx mà ChatGPT hay Claude viết ra"],
-  ["CSV, JSON", "thành bảng lọc và sắp xếp được, hoặc cây dữ liệu"],
-  ["Ảnh, mã nguồn", "nhiều ảnh vào chung một trang"],
-];
+const Demo = lazy(() => import("@/components/Wall"));
+const WALL_CTA = "bg-wall-cta text-wall-cta-ink hover:bg-wall-cta/90 focus-visible:ring-wall-ink";
+const WALL_SIDE = "border-2 border-wall-ink bg-transparent text-wall-ink hover:bg-wall-ink/10 focus-visible:ring-wall-ink";
 
 function DropHint({ active, icon: Icon, title, note }: { active: boolean; icon: React.ElementType; title: string; note?: string }) {
   return (
-    <div className={cn("absolute inset-1.5 z-10 grid place-items-center rounded-lg border-2 border-dashed p-4 text-center transition-colors", active ? "border-primary bg-ok-soft/95" : "border-input bg-card/85 text-muted-foreground")}>
+    <div className={cn("absolute inset-1.5 z-10 grid place-items-center rounded-lg border-2 border-dashed p-4 text-center transition-colors", active ? "border-primary bg-tint/95" : "border-input bg-card/85 text-muted-foreground")}>
       <div><Icon className={cn("mx-auto mb-2 size-6", active && "text-primary")} /><p className="font-semibold">{title}</p>{note && <p className="text-sm text-muted-foreground">{note}</p>}</div>
     </div>
   );
