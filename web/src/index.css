@@ -7,6 +7,7 @@
    One theme, near-black and neutral: the uploaded pages are the only thing on screen with a look of their own. What can be
    pressed first is white; amber means attention, red only errors and deletion. The one place for colour is the kind of
    file (--kind-*), always under black text.
+   Unbounded, thin and wide: the name and the headlines of the front page, nothing else.
    Be Vietnam Pro: full Vietnamese diacritics at small sizes. JetBrains Mono: links are read character by character. */
 :root {
   color-scheme: dark; /* native controls: date picker icon, scrollbars */
@@ -49,6 +50,7 @@
 
 @theme inline {
   --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-display: "Unbounded", "Be Vietnam Pro", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -88,6 +90,13 @@
   html, body, #root { height: 100%; }
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "tnum" 0; }
   .tabular { font-variant-numeric: tabular-nums; }
+}
+/* Sections come up as they are scrolled to; where the browser can't, they are simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rise { animation: rise linear both; animation-timeline: view(); animation-range: entry 5% entry 65%; }
+    @keyframes rise { from { opacity: 0; translate: 0 3.5rem; } }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

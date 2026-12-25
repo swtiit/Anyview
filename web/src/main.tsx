@@ -10,6 +10,8 @@ import { ApiError } from "@/lib/api";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/unbounded/latin-300.css";
+import "@fontsource/unbounded/vietnamese-300.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/vietnamese-400.css";
 import { toast } from "sonner";

@@ -5,11 +5,11 @@ import { AlertCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/Brand";
 import { CodeBlock } from "@/components/common";
-import { KIND_COLOR } from "@/components/kind";
-import type { Kind } from "@/lib/convert";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+const Stage = lazy(() => import("@/components/Stage"));
+const Kinds = lazy(() => import("@/components/Kinds"));
 const Playground = lazy(() => import("@/components/Playground"));
 const REPO = "https://github.com/swtiit/Anyview";
 const VIEW = location.host.replace(/^anyview\./, "xem."); // where shared links live on the deployed site
@@ -24,17 +24,7 @@ const ERRORS: Record<string, string> = {
   "link-het-han": "Link đăng nhập đã dùng rồi hoặc quá 10 phút. Tạo link mới trên máy chủ.",
 };
 
-const FILES: { kind: Kind; ext: string; more: string; gets: string }[] = [
-  { kind: "html", ext: ".html", more: "cả thư mục, .zip", gets: "Đúng trang bạn làm. Ảnh, CSS, JS và font đi kèm được gộp vào; nhiều trang liên kết nhau vẫn bấm qua lại được." },
-  { kind: "md", ext: ".md", more: ".markdown, .txt", gets: "Bài viết dàn sẵn: tiêu đề, bảng, danh sách việc, sơ đồ Mermaid." },
-  { kind: "react", ext: ".jsx", more: ".tsx", gets: "Ứng dụng chạy thật, bấm và nhập được. Bạn không phải cài hay build gì." },
-  { kind: "table", ext: ".csv", more: ".tsv", gets: "Bảng lọc được, bấm tên cột để sắp xếp. Gõ không dấu vẫn tìm ra dòng có dấu." },
-  { kind: "json", ext: ".json", more: ".jsonl, .geojson", gets: "Cây dữ liệu mở ra, gập lại từng nhánh." },
-  { kind: "image", ext: ".png", more: ".jpg, .webp, .svg, .gif", gets: "Ảnh vừa khung màn hình, bấm để phóng to. Thả nhiều ảnh thì thành một trang ảnh." },
-  { kind: "code", ext: ".py", more: ".ts, .sql, .go, .yml và nhiều loại khác", gets: "Mã nguồn có số dòng, chọn và chép được." },
-];
-
-const H2 = "text-[clamp(1.75rem,3.4vw,2.75rem)] leading-[1.15] font-semibold tracking-[-.03em] text-balance";
+const H2 = "font-display text-[clamp(1.6rem,3.5vw,3rem)] leading-[1.25] font-light tracking-[-.045em] text-balance";
 const LINK = "rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export default function Landing({ signedIn = false, error }: { signedIn?: boolean; error?: string }) {
@@ -48,8 +38,8 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
 
   return (
     <div className="min-h-full">
-      <header className="sticky top-0 z-20 border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-6 px-5 md:px-10">
+      <header className="sticky top-0 z-20 bg-background/95">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-6 px-5 md:px-10">
           <Brand />
           <nav aria-label="Mục trên trang" className="ml-4 hidden gap-6 text-sm text-muted-foreground md:flex">
             <a className={LINK} href="#loai-file">Loại file</a>
@@ -59,50 +49,42 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <Button asChild variant="ghost" size="sm"><a href={REPO}>GitHub</a></Button>
-            {signedIn ? <Button asChild size="sm"><Link to="/">Trang của tôi</Link></Button> : google && <Button asChild size="sm"><a href="/api/auth/google">Đăng nhập</a></Button>}
+            {signedIn ? <Button asChild size="sm" className="rounded-full px-4"><Link to="/">Trang của tôi</Link></Button> : google && <Button asChild size="sm" className="rounded-full px-4"><a href="/api/auth/google">Đăng nhập</a></Button>}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] xl:border-x">
-        <section className="px-5 pt-14 pb-10 md:px-10 md:pt-20 md:pb-12">
-          <h1 className="text-[clamp(2.75rem,7.2vw,5.75rem)] leading-[1.06] font-semibold tracking-[-.045em]">Thả file vào,<br className="sm:hidden" /> gửi link đi</h1>
-          <div className="mt-6 grid items-end gap-x-10 gap-y-7 lg:grid-cols-[1fr_auto]">
-            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">Trang HTML, Markdown, bảng CSV hay file React mà AI viết cho bạn: người nhận bấm link là xem được trên trình duyệt, không cần tài khoản.</p>
-            <div className="flex flex-wrap gap-2.5">
-              {signedIn && <Button asChild size="lg" className="h-12 px-6 text-base"><Link to="/">Tải file lên<ArrowRight /></Link></Button>}
-              {google && <Button asChild size="lg" className="h-12 px-6 text-base"><a href="/api/auth/google">Đăng nhập bằng Google<ArrowRight /></a></Button>}
-              {closed && <Button asChild size="lg" className="h-12 px-6 text-base"><a href="#thu">Sửa thử file mẫu</a></Button>}
-              <Button asChild size="lg" variant="outline" className="h-12 px-6 text-base"><a href={REPO}>Xem mã nguồn</a></Button>
+      <main>
+        <section className="relative -mt-14 flex min-h-[max(100svh,680px)] overflow-hidden">
+          <Suspense fallback={null}><Stage /></Suspense>
+          <div className="pointer-events-none relative mx-auto flex w-full max-w-[1320px] flex-col px-5 pt-28 pb-24 md:px-10 lg:justify-center lg:pt-14 lg:pb-14 [&_:is(a,p)]:pointer-events-auto">
+            <h1 className="font-display text-[clamp(2.35rem,5.4vw,5rem)] leading-[1.18] font-light tracking-[-.06em]">Thả file vào,<br />gửi link đi</h1>
+            <p className="mt-6 max-w-[25rem] text-lg leading-relaxed text-muted-foreground">Trang HTML, Markdown, bảng CSV hay file React mà AI viết cho bạn. Người nhận bấm link là xem được, không cần tài khoản.</p>
+            <div className="mt-8 flex flex-wrap gap-2.5">
+              {signedIn && <Button asChild size="lg" className="h-12 rounded-full px-7 text-base"><Link to="/">Tải file lên<ArrowRight /></Link></Button>}
+              {google && <Button asChild size="lg" className="h-12 rounded-full px-7 text-base"><a href="/api/auth/google">Đăng nhập bằng Google<ArrowRight /></a></Button>}
+              <Button asChild size="lg" variant={closed ? "default" : "outline"} className="h-12 rounded-full px-7 text-base"><a href="#thu">Sửa thử file mẫu</a></Button>
             </div>
+            {msg && <p role="alert" className="mt-6 flex w-fit max-w-md gap-2 rounded-md border bg-card px-3 py-2 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{msg}</p>}
+            {closed && <p className="mt-6 max-w-[25rem] text-sm text-muted-foreground">Anyview đang tạm đóng đăng nhập. Các link đã gửi vẫn mở xem được bình thường.</p>}
+            {google && <p className="mt-6 max-w-[26rem] text-[13px] text-muted-foreground">Lần đầu đăng nhập, tài khoản được tạo tự động; Anyview chỉ lấy tên, email và ảnh đại diện Google. Đăng nhập là bạn đồng ý với <a className="font-medium text-foreground underline underline-offset-3" href="/quy-dinh.html">quy định sử dụng</a>: không đăng trang lừa đảo, giả mạo, mã độc hay nội dung vi phạm pháp luật.</p>}
           </div>
-          {msg && <p role="alert" className="mt-6 flex w-fit max-w-xl gap-2 rounded-md border bg-card px-3 py-2 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{msg}</p>}
-          {closed && <p className="mt-6 text-sm text-muted-foreground">Anyview đang tạm đóng đăng nhập. Các link đã gửi vẫn mở xem được bình thường.</p>}
-          {google && <p className="mt-6 max-w-2xl text-[13px] text-muted-foreground">Lần đầu đăng nhập, tài khoản được tạo tự động; Anyview chỉ lấy tên, email và ảnh đại diện Google. Đăng nhập là bạn đồng ý với <a className="font-medium text-foreground underline underline-offset-3" href="/quy-dinh.html">quy định sử dụng</a>: không đăng trang lừa đảo, giả mạo, mã độc hay nội dung vi phạm pháp luật.</p>}
         </section>
 
-        <section id="thu" aria-label="Sửa thử file mẫu" className="scroll-mt-14 border-y">
-          <Suspense fallback={<div className="h-[720px] bg-card lg:h-[500px]" />}><Playground /></Suspense>
-        </section>
+        <Suspense fallback={<div className="h-[300vh]" />}><Kinds /></Suspense>
 
-        <section id="loai-file" className="scroll-mt-14 pt-20 md:pt-28">
-          <h2 className={cn(H2, "max-w-3xl px-5 pb-10 md:px-10 md:pb-14")}>Mỗi loại file hiện ra theo cách của nó. <span className="block text-muted-foreground">Không phải bản tải về, cũng không phải một khối chữ thô.</span></h2>
-          <ul className="border-t">
-            {FILES.map((f) => (
-              <li key={f.ext} className="grid items-center gap-x-8 gap-y-1.5 border-b px-5 py-6 md:grid-cols-[13rem_minmax(0,1fr)] md:px-10 lg:grid-cols-[17rem_minmax(0,1fr)_16rem]">
-                <span className="font-mono text-4xl leading-none tracking-tight md:text-5xl" style={{ color: KIND_COLOR[f.kind] }}>{f.ext}</span>
-                <span className="text-base leading-relaxed">{f.gets}</span>
-                <span className="font-mono text-[13px] text-muted-foreground md:col-start-2 lg:col-start-3 lg:text-right">{f.more}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="mx-auto max-w-[1320px]">
+        <section id="thu" className="scroll-mt-14 pt-24 md:px-10 md:pt-36">
+          <h2 className={cn(H2, "rise max-w-4xl px-5 pb-10 md:px-0 md:pb-14")}>Thử ngay ở đây. <span className="block text-muted-foreground">Sửa bên trái, trang bên phải đổi theo.</span></h2>
+          <div className="overflow-hidden border-y md:rounded-xl md:border-x"><Suspense fallback={<div className="h-[720px] bg-card lg:h-[500px]" />}><Playground /></Suspense></div>
+          <p className="px-5 pt-4 text-[13px] text-muted-foreground md:px-0">Nội dung bạn gõ ở lại trong trình duyệt, không gửi lên máy chủ.</p>
         </section>
 
         <LinkStates />
 
         <section id="dong-lenh" className="grid scroll-mt-14 border-t lg:grid-cols-2">
           <div className="px-5 pt-20 pb-10 md:px-10 lg:py-28">
-            <h2 className={H2}>AI viết xong thì tự đăng luôn. <span className="block text-muted-foreground">Bạn chỉ nhận link.</span></h2>
+            <h2 className={cn(H2, "rise")}>AI viết xong thì tự đăng luôn. <span className="block text-muted-foreground">Bạn chỉ nhận link.</span></h2>
             <p className="mt-5 max-w-md leading-relaxed text-muted-foreground">Nối Anyview với Claude Code, Cursor hoặc VS Code qua MCP, hay gọi thẳng bằng <span className="font-mono text-sm text-foreground">curl</span>. Khoá API đăng và thay được trang, nhưng không xoá được trang và không đổi được mật khẩu link.</p>
             {signedIn && <Button asChild variant="outline" className="mt-6"><Link to="/ket-noi">Tạo khoá API</Link></Button>}
           </div>
@@ -121,7 +103,7 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
         </section>
 
         <section className="border-t px-5 py-20 md:px-10 md:py-28">
-          <h2 className={cn(H2, "max-w-3xl")}>Trang của người khác chạy trong hộp kín. <span className="block text-muted-foreground">Mã trong đó không với tới tài khoản của bạn hay trang nào khác.</span></h2>
+          <h2 className={cn(H2, "rise max-w-4xl")}>Trang của người khác chạy trong hộp kín. <span className="block text-muted-foreground">Mã trong đó không với tới tài khoản của bạn hay trang nào khác.</span></h2>
           <div className="mt-12 grid gap-x-12 gap-y-8 leading-relaxed text-muted-foreground md:grid-cols-3">
             <p><strong className="font-medium text-foreground">Tên miền riêng.</strong> Link xem nằm ở <span className="font-mono text-sm break-all">{VIEW}</span>, tách khỏi nơi bạn đăng nhập.</p>
             <p><strong className="font-medium text-foreground">Không cookie, không dữ liệu chung.</strong> Mỗi trang có sandbox riêng. Thứ trang tự lưu sẽ mất khi tải lại.</p>
@@ -130,23 +112,25 @@ export default function Landing({ signedIn = false, error }: { signedIn?: boolea
         </section>
 
         <section id="gioi-han" className="scroll-mt-14 border-t">
-          <h2 className={cn(H2, "px-5 pt-20 pb-10 md:px-10 md:pt-28 md:pb-14")}>Miễn phí, trong chừng này.</h2>
+          <h2 className={cn(H2, "rise px-5 pt-20 pb-10 md:px-10 md:pt-28 md:pb-14")}>Miễn phí, trong chừng này.</h2>
           <dl className="grid grid-cols-2 border-t lg:grid-cols-4">
             {[["10 MB", "mỗi trang"], ["100 MB", "mỗi tài khoản"], ["200", "trang mỗi tài khoản"], ["30", "lần tải lên mỗi ngày"]].map(([n, of], i) => (
               <div key={of} className={cn("flex flex-col-reverse justify-end gap-2 px-5 py-8 md:px-10", i % 2 === 1 && "border-l", i > 1 && "border-t lg:border-t-0", i === 2 && "lg:border-l")}>
-                <dt className="text-sm text-muted-foreground">{of}</dt><dd className="text-3xl font-semibold tracking-tight md:text-4xl">{n}</dd>
+                <dt className="text-sm text-muted-foreground">{of}</dt><dd className="font-display text-3xl font-light tracking-tight md:text-5xl">{n}</dd>
               </div>
             ))}
           </dl>
         </section>
+        </div>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-8 text-sm text-muted-foreground md:px-10">
-          <Brand className="mr-auto text-foreground" />
+      <footer className="overflow-hidden">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-8 text-sm text-muted-foreground md:px-10">
+          <span className="mr-auto">Thả file vào, gửi link đi</span>
           <a className={LINK} href={REPO}>GitHub</a>
           <a className={LINK} href="/quy-dinh.html">Quy định sử dụng</a>
         </div>
+        <p aria-hidden="true" className="-mb-[.32em] text-center font-display text-[17.5vw] leading-none font-light tracking-[-.07em] text-border select-none">Anyview</p>
       </footer>
     </div>
   );
@@ -162,8 +146,8 @@ const STATES = [
 function LinkStates() {
   const [on, setOn] = useState<(typeof STATES)[number]["id"]>("thay");
   return (
-    <section id="link" className="scroll-mt-14 pt-20 md:pt-28">
-      <h2 className={cn(H2, "max-w-3xl px-5 pb-10 md:px-10 md:pb-14")}>Gửi rồi vẫn sửa được. <span className="block text-muted-foreground">Link nằm trong tin nhắn, còn quyền vẫn ở bạn.</span></h2>
+    <section id="link" className="scroll-mt-14 pt-24 md:pt-36">
+      <h2 className={cn(H2, "rise max-w-4xl px-5 pb-10 md:px-10 md:pb-14")}>Gửi rồi vẫn sửa được. <span className="block text-muted-foreground">Link nằm trong tin nhắn, còn quyền vẫn ở bạn.</span></h2>
       <div className="grid border-t lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div role="group" aria-label="Chọn để xem người nhận thấy gì" className="lg:border-r">
           {STATES.map((s) => (

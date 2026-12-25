@@ -1,0 +1,43 @@
+import { useEffect, useRef, useState } from "react";
+import { Field } from "@/components/Field";
+import { useWide } from "@/components/Stage";
+import { LIGHT, type ShapeKind } from "@/lib/shapes";
+import { cn } from "@/lib/utils";
+
+const FILES: { kind: ShapeKind; ext: string; more: string; gets: string }[] = [
+  { kind: "html", ext: ".html", more: "cả thư mục, .zip", gets: "Đúng trang bạn làm. Ảnh, CSS, JS và font đi kèm được gộp vào; nhiều trang liên kết nhau vẫn bấm qua lại được." },
+  { kind: "md", ext: ".md", more: ".markdown, .txt", gets: "Bài viết dàn sẵn: tiêu đề, bảng, danh sách việc, sơ đồ Mermaid." },
+  { kind: "react", ext: ".jsx", more: ".tsx", gets: "Ứng dụng chạy thật, bấm và nhập được. Bạn không phải cài hay build gì." },
+  { kind: "table", ext: ".csv", more: ".tsv", gets: "Bảng lọc được, bấm tên cột để sắp xếp. Gõ không dấu vẫn tìm ra dòng có dấu." },
+  { kind: "json", ext: ".json", more: ".jsonl, .geojson", gets: "Cây dữ liệu mở ra, gập lại từng nhánh." },
+  { kind: "image", ext: ".png", more: ".jpg, .webp, .svg, .gif", gets: "Ảnh vừa khung màn hình, bấm để phóng to. Thả nhiều ảnh thì thành một trang ảnh." },
+  { kind: "code", ext: ".py", more: ".ts, .sql, .go, .yml và nhiều loại khác", gets: "Mã nguồn có số dòng, chọn và chép được." },
+];
+
+
+// Seven kinds of file down the page; the sheet beside them holds still on screen and becomes each one in turn.
+export default function Kinds() {
+  const wide = useWide(), list = useRef<HTMLUListElement>(null), [at, setAt] = useState(0);
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setAt([...list.current!.children].indexOf(e.target)); }, { rootMargin: wide ? "-50% 0px -50% 0px" : "-68% 0px -32% 0px" });
+    for (const li of list.current!.children) io.observe(li);
+    return () => io.disconnect();
+  }, [wide]);
+  return (
+    <section id="loai-file" className="relative scroll-mt-14">
+      <h2 className="rise mx-auto max-w-[1320px] px-5 pt-24 font-display text-[clamp(1.6rem,3.5vw,3rem)] leading-[1.25] font-light tracking-[-.045em] text-balance md:px-10 md:pt-36">Mỗi loại file hiện ra <br className="hidden md:inline" />theo cách của nó</h2>
+      <div className="mx-auto grid max-w-[1320px] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="sticky top-14 z-10 h-[44svh] bg-background lg:order-2 lg:h-[calc(100svh-56px)]"><Field shape={`${FILES[at].kind}:page`} fit={0.84} /></div>
+        <ul ref={list} className="lg:py-[22svh]">
+          {FILES.map((f, i) => (
+            <li key={f.ext} className={cn("flex min-h-[46svh] flex-col justify-center px-5 transition-opacity duration-500 md:px-10 lg:min-h-[56svh]", i !== at && "opacity-35")}>
+              <h3 className="font-display text-[clamp(3rem,6.5vw,6rem)] leading-none font-light tracking-[-.07em]" style={{ color: LIGHT[f.kind] }}>{f.ext}</h3>
+              <p className="mt-6 max-w-md text-lg leading-relaxed">{f.gets}</p>
+              <p className="mt-3 font-mono text-[13px] text-muted-foreground">{f.more}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}

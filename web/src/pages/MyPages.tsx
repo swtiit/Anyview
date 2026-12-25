@@ -382,17 +382,17 @@ export default function MyPages({ me }: { me: Me }) {
 
       {empty ? (
         <main className="relative min-h-0 overflow-y-auto bg-background">
-          <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-x-14 gap-y-10 px-5 py-10 md:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <div>
-              <h1 className="text-[clamp(2.5rem,5.2vw,4.25rem)] leading-[1.08] font-semibold tracking-[-.04em] text-balance">Thả file vào, gửi link đi</h1>
-              <p className="mt-5 mb-7 max-w-md text-lg text-muted-foreground">Người nhận bấm link là xem được ngay trên trình duyệt, không cần tài khoản hay cài gì thêm.</p>
+          <div className="relative flex min-h-full flex-col overflow-hidden px-5 pt-10 pb-[max(22rem,46svh)] md:px-10 lg:justify-center lg:py-10">
+            <Suspense fallback={null}><Stage /></Suspense>
+            <div className="relative w-fit">
+              <h1 className="font-display text-[clamp(2.2rem,5vw,4.5rem)] leading-[1.18] font-light tracking-[-.06em]">Thả file vào,<br />gửi link đi</h1>
+              <p className="mt-5 mb-7 max-w-[25rem] text-lg text-muted-foreground">Người nhận bấm link là xem được ngay trên trình duyệt, không cần tài khoản hay cài gì thêm.</p>
               <div className="flex flex-wrap gap-2.5">
-                <Button className="h-12 text-base has-[>svg]:px-6" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
-                <Button variant="outline" className="h-12 text-base has-[>svg]:px-5" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
+                <Button className="h-12 rounded-full text-base has-[>svg]:px-6" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
+                <Button variant="outline" className="h-12 rounded-full text-base has-[>svg]:px-6" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
               </div>
-              <p className="mt-5 max-w-md text-sm text-muted-foreground pointer-coarse:hidden">Trang có ảnh, CSS, JS riêng thì thả cả thư mục, file .zip, hoặc {folder}: tất cả gộp vào một trang. Nhận cả JSON, ảnh và mã nguồn.</p>
+              <p className="mt-5 max-w-[25rem] text-sm text-muted-foreground pointer-coarse:hidden">Trang có ảnh, CSS, JS riêng thì thả cả thư mục, file .zip, hoặc {folder}: tất cả gộp vào một trang. Nhận cả JSON, ảnh và mã nguồn.</p>
             </div>
-            <Suspense fallback={<div className="h-80 md:h-[584px]" />}><Demo /></Suspense>
           </div>
           {drop && <DropHint active icon={FilePlus2} title="Thả để tạo trang mới" />}
         </main>
@@ -508,7 +508,7 @@ export default function MyPages({ me }: { me: Me }) {
   );
 }
 
-const Demo = lazy(() => import("@/components/Wall"));
+const Stage = lazy(() => import("@/components/Stage"));
 
 function DropHint({ active, icon: Icon, title, note }: { active: boolean; icon: React.ElementType; title: string; note?: string }) {
   return (
