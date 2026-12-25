@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { brotliDecompressSync } from "node:zlib";
+import { ownerLink } from "../admin/src/index.js";
 import { createApp } from "../server/index.js";
 import { HISTORY, LIMITS, QUOTA_BYTES } from "../shared/lib.js";
 
@@ -224,9 +225,62 @@ test("cổng vào: host lạ, thiếu Origin, body quá lớn, file tĩnh thiế
 test("đăng nhập Google: chuyển hướng về đúng địa chỉ công khai, huỷ thì xoá cookie", async () => {
   const none = await call(APP, "GET", "/api/auth/google");
   assert.equal(none.headers.location, "/?loi=chua-cai-google");
-  const back = await call(APP, "GET", "/api/auth/callback?error=access_denied");
-  assert.equal(back.headers.location, "/?loi=huy-dang-nhap");
-  assert.equal(back.headers["set-cookie"].length, 1);
+  assert.deepEqual((await call(APP, "GET", "/api/auth/ways")).json(), { google: false });
+  const off = await call(APP, "GET", "/api/auth/callback?error=access_denied");
+  assert.equal(off.headers.location, "/?loi=chua-cai-google");
+  await app.close();
+  Object.assign(env, { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "bi-mat" });
+  await start();
+  try {
+    assert.deepEqual((await call(APP, "GET", "/api/auth/ways")).json(), { google: true });
+    const go = new URL((await call(APP, "GET", "/api/auth/google")).headers.location);
+    assert.equal(go.searchParams.get("redirect_uri"), `${APP}/api/auth/callback`);
+    const back = await call(APP, "GET", "/api/auth/callback?error=access_denied");
+    assert.equal(back.headers.location, "/?loi=huy-dang-nhap");
+    assert.equal(back.headers["set-cookie"].length, 1);
+  } finally {
+    await app.close();
+    delete env.GOOGLE_CLIENT_ID; delete env.GOOGLE_CLIENT_SECRET;
+    await start();
+  }
+});
+
+test("link đăng nhập của chủ app: dùng một lần, hết hạn hay bị sửa thì thôi, vẫn là tài khoản cũ", async () => {
+  const open = (link) => call(APP, "GET", link.slice(APP.length));
+  const bad = async (link) => { const r = await open(link); assert.equal(r.headers.location, "/?loi=link-het-han"); assert.equal(r.headers["set-cookie"], undefined); };
+  const me = async (r) => (await call(APP, "GET", "/api/me", { headers: { cookie: r.headers["set-cookie"][0].split(";")[0] } })).json().user;
+  const link = await ownerLink(env, APP);
+  const [exp, ...rest] = link.split("t=")[1].split(".");
+  await bad(`${APP}/api/auth/link`);
+  await bad(`${APP}/api/auth/link?t=${Number(exp) + 60_000}.${rest.join(".")}`);
+  await bad(await ownerLink({ ...env, SESSION_SECRET: "khac" }, APP));
+  const now = Date.now;
+  Date.now = () => now() - 11 * 60_000;
+  const old = await ownerLink(env, APP);
+  Date.now = now;
+  await bad(old);
+  const first = await open(link);
+  assert.equal(first.headers.location, "/");
+  assert.equal((await me(first)).role, "owner");
+  await bad(link);
+  const chu = await login("chu@example.com");
+  const { id } = (await chu.upload(HTML)).json().page;
+  const again = await open(await ownerLink(env, APP));
+  const list = (await call(APP, "GET", "/api/pages", { headers: { cookie: again.headers["set-cookie"][0].split(";")[0] } })).json().pages;
+  assert.ok(list.some((p) => p.id === id), "link phải vào đúng tài khoản đang có");
+  await chu.send("DELETE", `/api/pages/${id}`);
+
+  // An account first made by a link stays the same one when its owner later comes by another way.
+  env.OWNER_EMAILS = "moi@example.com,chu@example.com";
+  await app.close(); await start();
+  try {
+    await open(await ownerLink(env, APP));
+    await login("moi@example.com");
+    assert.equal(sql("SELECT COUNT(*) n FROM users WHERE email = 'moi@example.com'")[0].n, 1);
+  } finally {
+    env.OWNER_EMAILS = "chu@example.com";
+    await app.close(); await start();
+  }
 });
 
 test("báo vi phạm: gửi hai lần chỉ tính một, chủ app gỡ được trang", async () => {

@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/Brand";
+import { api } from "@/lib/api";
 
 const ERRORS: Record<string, string> = {
   "huy-dang-nhap": "Bạn đã huỷ đăng nhập Google. Bấm nút bên dưới để thử lại.",
@@ -8,12 +11,14 @@ const ERRORS: Record<string, string> = {
   "google-tu-choi": "Google chưa xác nhận được đăng nhập. Thử lại sau ít phút.",
   "email-chua-xac-minh": "Email Google này chưa được xác minh. Xác minh email trong tài khoản Google rồi thử lại.",
   "bi-khoa": "Tài khoản này đã bị khoá vì vi phạm quy định sử dụng.",
-  "chua-cai-google": "Trang chưa cài xong đăng nhập Google. Báo người quản lý Anyview.",
+  "chua-cai-google": "Đăng nhập bằng Google đang tạm tắt.",
+  "link-het-han": "Link đăng nhập đã dùng rồi hoặc quá 10 phút. Tạo link mới trên máy chủ.",
 };
 
 export default function SignIn({ error }: { error?: string }) {
-  const code = new URLSearchParams(location.search).get("loi");
-  if (code) history.replaceState(null, "", "/");
+  const [code] = useState(() => new URLSearchParams(location.search).get("loi")); // kept: the address is cleaned below
+  useEffect(() => { if (code) history.replaceState(null, "", "/"); }, [code]);
+  const ways = useQuery({ queryKey: ["ways"], queryFn: () => api<{ google: boolean }>("auth/ways"), staleTime: Infinity });
   const msg = (code && ERRORS[code]) || error;
   return (
     <main className="grid min-h-full place-items-center px-4 py-10">
@@ -22,6 +27,10 @@ export default function SignIn({ error }: { error?: string }) {
         <h1 className="text-2xl font-semibold tracking-tight text-balance">Đưa một file lên, nhận link gửi người khác xem</h1>
         <p className="mt-2 mb-6 text-muted-foreground">Trang HTML, Markdown, bảng CSV hay file React mà AI viết cho bạn: người nhận bấm link là xem được ngay, không cần tài khoản.</p>
         {msg && <p role="alert" className="mb-4 flex gap-2 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{msg}</p>}
+        {ways.data?.google === false && (
+          <p className="border-t pt-4 text-sm text-muted-foreground">Anyview đang tạm đóng đăng nhập. Các link đã gửi vẫn mở xem được bình thường.</p>
+        )}
+        {ways.data?.google !== false && !ways.isPending && <>
         <Button asChild variant="outline" size="lg" className="w-full bg-card">
           <a href="/api/auth/google">
             {/* slop-ok: Google sign-in mark, colours fixed by Google brand rules */}
@@ -33,6 +42,7 @@ export default function SignIn({ error }: { error?: string }) {
           <p>Lần đầu đăng nhập, tài khoản được tạo tự động. Miễn phí 100 MB, tối đa 200 trang, 30 lần tải lên mỗi ngày. Anyview chỉ lấy tên, email và ảnh đại diện Google của bạn.</p>
           <p>Đăng nhập là bạn đồng ý với <a className="text-foreground underline underline-offset-3" href="/quy-dinh.html">quy định sử dụng</a>: không đăng trang lừa đảo, giả mạo, mã độc hay nội dung vi phạm pháp luật.</p>
         </div>
+        </>}
       </div>
     </main>
   );

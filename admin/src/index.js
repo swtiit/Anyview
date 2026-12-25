@@ -1,5 +1,6 @@
 // The app: the upload page (static assets), the /api/* it calls, and /mcp for AI agents.
 // Anyone can sign up with Google; each person sees and changes only their own pages. OWNER_EMAILS see everything.
+// Without GOOGLE_CLIENT_SECRET, Google sign-in is off and only the owner gets in, by a link from server/login-link.js.
 // Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET, OWNER_EMAILS (comma separated). Vars: VIEW_ORIGIN.
 import {
   ID_RE, MAX_BYTES, QUOTA_BYTES, LIMITS, HISTORY, newId, sha256, b64, b64url, sign, sameText, cookie, pageOf, bodyKey, newBodyKey, securityHeaders, day, attempt,
@@ -47,6 +48,8 @@ async function route(req, env, url) {
   if (path === "auth/google") return googleStart(env, url);
   if (path === "auth/callback") return googleCallback(req, env, url);
   if (path === "auth/dev") return devLogin(env, url);
+  if (path === "auth/link") return linkLogin(env, url);
+  if (path === "auth/ways") return json({ google: googleOn(env) });
   if (path === "logout" && req.method === "POST") return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION, "", 0) });
 
   const user = await currentUser(req, env);
@@ -107,8 +110,9 @@ async function route(req, env, url) {
 }
 
 /* ---------- Google sign-in (authorization code + PKCE) ---------- */
+const googleOn = (env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET);
 async function googleStart(env, url) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SECRET) return redirect("/?loi=chua-cai-google");
+  if (!googleOn(env)) return redirect("/?loi=chua-cai-google");
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = b64url(await sha256(verifier));
@@ -130,6 +134,7 @@ async function googleStart(env, url) {
 async function googleCallback(req, env, url) {
   const clear = setCookie(OAUTH, "", 0);
   const back = (code) => redirect(`/?loi=${code}`, { "set-cookie": clear });
+  if (!googleOn(env)) return back("chua-cai-google");
   if (url.searchParams.get("error")) return back("huy-dang-nhap");
   const [state, verifier, sig] = (cookie(req, OAUTH) || "").split(".");
   if (!state || state !== url.searchParams.get("state") || !(await sameText(sig || "", await sign(env.SESSION_SECRET, `oauth.${state}.${verifier}`)))) {
@@ -161,6 +166,25 @@ async function googleCallback(req, env, url) {
   return redirect("/", { "set-cookie": [clear, setCookie(SESSION, await sessionToken(env, user), SESSION_DAYS * 86400, "Lax")] });
 }
 
+/* ---------- Owner's sign-in link, made on the server: see server/login-link.js ---------- */
+const LINK_MS = 10 * 60_000;
+const ownerEmail = (env) => (env.OWNER_EMAILS || "").toLowerCase().split(",").map((s) => s.trim()).find(Boolean);
+export async function ownerLink(env, origin) {
+  const msg = `${Date.now() + LINK_MS}.${b64url(crypto.getRandomValues(new Uint8Array(16)))}`;
+  return `${origin}/api/auth/link?t=${msg}.${await sign(env.SESSION_SECRET, `link.${msg}`)}`;
+}
+async function linkLogin(env, url) {
+  const [exp, nonce, sig, more] = (url.searchParams.get("t") || "").split(".");
+  const email = ownerEmail(env);
+  if (!email || !sig || more !== undefined || !(await sameText(sig, await sign(env.SESSION_SECRET, `link.${exp}.${nonce}`))) || Number(exp) < Date.now()
+    || (await attempt(env.DB, `link:${nonce}`, 1, 2 * LINK_MS)).left < 0) return redirect("/?loi=link-het-han");
+  // The account the owner already has, if any: with Google on again, both ways must lead to the same pages.
+  const have = await env.DB.prepare("SELECT * FROM users WHERE lower(email) = ? ORDER BY created_at LIMIT 1").bind(email).first();
+  const user = await upsertUser(env, have ? { ...have, sub: have.google_sub } : { sub: LINK_SUB + email, email, name: email.split("@")[0], picture: null });
+  if (user.banned_at) return redirect("/?loi=bi-khoa");
+  return redirect("/", { "set-cookie": setCookie(SESSION, await sessionToken(env, user), SESSION_DAYS * 86400, "Lax") });
+}
+
 // Local testing only: needs DEV_LOGIN=1, and only answers on localhost.
 async function devLogin(env, url) {
   if (env.DEV_LOGIN !== "1" || url.hostname !== "localhost") return fail(404, "Không có trang này.");
@@ -172,10 +196,15 @@ async function devLogin(env, url) {
 const isOwnerEmail = (env, email) =>
   (env.OWNER_EMAILS || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(String(email).toLowerCase());
 
+const LINK_SUB = "link-"; // stands in for the Google id of an account made by a sign-in link, until its owner uses Google
 async function upsertUser(env, { sub, email, name, picture }) {
   const now = Date.now();
   const role = isOwnerEmail(env, email) ? "owner" : "user";
-  let user = await env.DB.prepare("SELECT * FROM users WHERE google_sub = ?").bind(sub).first();
+  const bySub = (s) => env.DB.prepare("SELECT * FROM users WHERE google_sub = ?").bind(s).first();
+  let user = await bySub(sub);
+  if (!user && (user = await bySub(LINK_SUB + email.toLowerCase()))) {
+    await env.DB.prepare("UPDATE users SET google_sub = ? WHERE id = ?").bind(sub, user.id).run();
+  }
   if (user) {
     await env.DB.prepare("UPDATE users SET email = ?, name = ?, picture = ?, role = ?, last_login_at = ? WHERE id = ?")
       .bind(email, name || null, picture || null, role, now, user.id).run();

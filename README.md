@@ -7,7 +7,7 @@
 
 ## Tính năng
 
-- Đăng nhập Google; mỗi người chỉ thấy trang của mình.
+- Đăng nhập Google (tắt được, khi đó chỉ chủ app vào); mỗi người chỉ thấy trang của mình.
 - Tải lên file `.html`, cả thư mục hoặc file `.zip` (ảnh, CSS, JS, font đi kèm được gộp vào; nhiều trang liên kết nhau vẫn bấm qua lại được), hoặc dán thẳng nội dung.
 - Tự chuyển Markdown (có Mermaid), CSV/TSV, JSON, React `.jsx`/`.tsx`, ảnh và mã nguồn thành trang xem được. Việc chuyển chạy trong trình duyệt; trang React và Mermaid tải thư viện từ CDN khi mở.
 - Sửa nội dung ngay trong app, thay file mà giữ nguyên link, xem và dùng lại 5 bản trước.
@@ -74,7 +74,13 @@ OWNER_EMAILS=<email chủ app, cách nhau bằng dấu phẩy>
 
 Tuỳ chọn `MIN_FREE_GB` (mặc định 5): ổ đĩa còn ít hơn chừng này thì ngừng nhận file mới.
 
-Trong Google Cloud Console, thêm redirect URI `<APP_ORIGIN>/api/auth/callback`.
+Để trống `GOOGLE_CLIENT_SECRET` là tắt đăng nhập Google. Khi đó chủ app (email đầu trong `OWNER_EMAILS`) vào bằng link dùng một lần, hạn 10 phút:
+
+```bash
+docker exec anyview-web node server/login-link.js
+```
+
+Muốn bật Google: điền secret, và trong Google Cloud Console thêm redirect URI `<APP_ORIGIN>/api/auth/callback`.
 
 ```bash
 docker compose up -d --build
