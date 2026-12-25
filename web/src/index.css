@@ -7,7 +7,7 @@
    One theme, near-black and neutral: the uploaded pages are the only thing on screen with a look of their own. What can be
    pressed first is white; amber means attention, red only errors and deletion. The one place for colour is the kind of
    file (--kind-*), always under black text.
-   Unbounded, thin and wide: the name and the headlines of the front page, nothing else.
+   Unbounded, thin and wide: the name and the headline of a screen, nothing smaller.
    Be Vietnam Pro: full Vietnamese diacritics at small sizes. JetBrains Mono: links are read character by character. */
 :root {
   color-scheme: dark; /* native controls: date picker icon, scrollbars */
@@ -91,6 +91,9 @@
   body { @apply bg-background text-foreground antialiased; font-feature-settings: "tnum" 0; }
   .tabular { font-variant-numeric: tabular-nums; }
 }
+/* A tile growing into the open page and back (lib/morph.ts). */
+::view-transition-group(sheet) { animation-duration: .45s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .25s; }
 /* Sections come up as they are scrolled to; where the browser can't, they are simply there. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {

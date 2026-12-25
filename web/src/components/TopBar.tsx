@@ -9,7 +9,7 @@ import type { Me } from "@/lib/types";
 // The same bar on every signed-in screen; `here` names any screen other than the person's own pages.
 export function TopBar({ me, here, usage = me.usage }: { me: Me; here?: string; usage?: Me["usage"] }) {
   return (
-    <header className="flex h-13 items-center gap-2 border-b bg-card pr-3 pl-4">
+    <header className="flex h-13 items-center gap-2 border-b bg-background pr-3 pl-5 md:pr-8 md:pl-10">
       <Link to="/" aria-label="Anyview, trang của tôi" className="rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Brand /></Link>
       {here && <span className="hidden text-sm text-muted-foreground sm:inline">/ {here}</span>}
       <nav aria-label="Khu vực" className="ml-auto flex items-center gap-1">

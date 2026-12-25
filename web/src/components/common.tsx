@@ -1,14 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Ban, Clock, Copy, FileCode2, Lock, RotateCw, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, Ban, Clock, Copy, Lock, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageSource } from "@/lib/api";
-import { KIND_COLOR } from "@/components/kind";
-import { kindOf } from "@/lib/convert";
 import { fullDate, isExpired, left, shortDate } from "@/lib/format";
-import type { Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function EmptyState({ icon: Icon, title, children, action }: { icon?: React.ElementType; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
@@ -93,35 +90,6 @@ export function cachedSource(id: string, version: number, old = false) {
   return had.text;
 }
 export function primeSource(id: string, version: number, html: string) { hold(`${id}@${version}`, Promise.resolve(html)); }
-
-// The real page, scaled down, scripts off. Loads only when scrolled into view.
-// Past this size a thumbnail costs more to download and lay out than it is worth in a list.
-const THUMB_MAX = 1024 * 1024;
-const NEEDS_SCRIPT = new Set(["react", "table", "json", "code"]); // these draw themselves, so without scripts they are blank
-export function Thumb({ page: { id, version, size: bytes, file }, className }: { page: Page; className?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [html, setHtml] = useState<string | null>(null);
-  const label = NEEDS_SCRIPT.has(kindOf(file) ?? "") ? file.split(".").pop()!.toUpperCase() : "";
-  useEffect(() => {
-    const el = ref.current;
-    setHtml(null);
-    if (!el || bytes > THUMB_MAX || label) return;
-    const io = new IntersectionObserver(([en]) => {
-      if (!en.isIntersecting) return;
-      io.disconnect();
-      cachedSource(id, version).then(setHtml).catch(() => {});
-    }, { rootMargin: "160px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [id, version, bytes, label]);
-  return (
-    <span ref={ref} aria-hidden="true" style={label ? { background: KIND_COLOR[kindOf(file)!] } : undefined} className={cn("relative grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded border bg-frame text-muted-foreground/50", className)}>
-      {label ? <span className="text-[13px] font-semibold text-background">{label}</span>
-        : html === null ? <FileCode2 className="size-4" />
-        : <iframe sandbox="" tabIndex={-1} srcDoc={html} title="" className="pointer-events-none absolute top-0 left-0 h-[880px] w-[1280px] origin-top-left scale-[.05] border-0 bg-white scheme-light-dark" />}
-    </span>
-  );
-}
 
 export async function copyText(text: string, done = "Đã sao chép link.") {
   try { await navigator.clipboard.writeText(text); toast.success(done); }

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ClipboardPaste, CodeXml, Copy, Download, ExternalLink, Eye, FilePlus2, MoreHorizontal, RefreshCw, RotateCw, Search, Trash2, Upload as UploadIcon, X } from "lucide-react";
+import { AlertCircle, ClipboardPaste, CodeXml, Copy, Download, ExternalLink, Eye, FilePlus2, Link2, MoreHorizontal, RefreshCw, RotateCw, Search, Trash2, Upload as UploadIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cachedSource, copyText, EmptyState, ErrorState, primeSource, RowsSkeleton, StatusBadges, Thumb } from "@/components/common";
+import { cachedSource, copyText, EmptyState, ErrorState, primeSource, StatusBadges } from "@/components/common";
 import { KindTag } from "@/components/kind";
+import { Sheet, TILES, TilesSkeleton } from "@/components/PageTile";
 import { useConfirm } from "@/components/confirm";
 import { PasswordDialog, ShareDialog, type Sent } from "@/components/PageDialogs";
 import { SourceDialog, type SourceJob } from "@/components/SourceDialog";
@@ -20,6 +21,7 @@ import { api, ApiError, sendHtml, STALE } from "@/lib/api";
 import { build, bundlesFrom, entriesFromDrop, entriesFromList, pasted, type Built, type Bundle, type Entry } from "@/lib/bundle";
 import { KIND_NAME, kindOf, Refusal, sourceOf } from "@/lib/convert";
 import { ago, fold, fullDate, isExpired, num, size } from "@/lib/format";
+import { morph } from "@/lib/morph";
 import { linkProof, MAX_BYTES, needsMark } from "@/lib/html";
 import type { Me, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -32,7 +34,6 @@ type Sort = "new" | "old" | "name" | "size";
 const readPref = <T,>(k: string, d: T): T => { try { return (localStorage.getItem(k) as T) || d; } catch { return d; } };
 const writePref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 const needsAttention = (p: Page) => !!(p.hidden || p.missingCount || isExpired(p.expiresAt) || p.charsetNote);
-const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
 const EDIT_MAX = 2 * 1024 * 1024; // a textarea with more than this makes the browser crawl
 const reason = (e: unknown) => (e instanceof Refusal || e instanceof ApiError ? e.message : "Không đọc được file. Chọn lại rồi thử lần nữa.");
 const listed = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? ` và ${names.length - 3} file khác` : "");
@@ -93,17 +94,34 @@ export default function MyPages({ me }: { me: Me }) {
   }, [pages, typed, filter, sort]);
   const selected = pages.find((p) => p.id === selectedId) ?? null;
 
-  // Desktop always shows a page; pick the first one once the list arrives.
+  const at = visible.findIndex((p) => p.id === selectedId);
+  const showPage = (p: Page) => morph(p.id, true, () => openPage(p.id));
+  const leavePage = () => {
+    const id = selected?.id;
+    if (!id) return closePage();
+    morph(id, false, closePage);
+  };
+  // Leaving a page puts the keyboard back on its tile.
+  const lastOpen = useRef<string | null>(null);
   useEffect(() => {
-    if (!selected && visible[0] && isDesktop()) openPage(visible[0].id, true);
-  }, [selected, visible]);
+    if (!selected && lastOpen.current) document.querySelector<HTMLElement>(`[data-open="${lastOpen.current}"]`)?.focus({ preventScroll: true });
+    lastOpen.current = selected?.id ?? null;
+  }, [selected?.id]);
+  // Thumbnails are laid out at 1280px and scaled to the width of a tile.
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!grid) return;
+    const ro = new ResizeObserver(() => { const w = grid.querySelector("[data-sheet]")?.clientWidth; if (w) grid.style.setProperty("--fit", String(w / 1280)); });
+    ro.observe(grid);
+    return () => ro.disconnect();
+  }, [grid, visible.length > 0]);
   useEffect(() => { document.title = selected ? `${selected.name} – Anyview` : "Anyview"; }, [selected?.name]);
   useEffect(() => { writePref("treo.filter", filter); }, [filter]);
   useEffect(() => { writePref("treo.sort", sort); }, [sort]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (e.key === "/" && !(e.target as HTMLElement).closest("input, textarea, select, [contenteditable], [role=dialog]")) { e.preventDefault(); searchRef.current?.focus(); }
-      if (e.key === "Escape" && selected && !isDesktop() && !document.querySelector(`${HAND_OPEN}, [role=menu]`)) closePage();
+      if (e.key === "Escape" && selected && !e.defaultPrevented && !(e.target as HTMLElement).closest?.("input, textarea, select") && !document.querySelector(`${HAND_OPEN}, [role=menu]`)) leavePage();
     };
     addEventListener("keydown", f);
     return () => removeEventListener("keydown", f);
@@ -175,8 +193,8 @@ export default function MyPages({ me }: { me: Me }) {
   }
   function announce(done: Sent[]) {
     if (!done.length) return;
-    if (isDesktop()) openPage(done[0].page.id, true);
-    if (done.length === 1) return setSent(done[0]);
+    if (done.length === 1) { openPage(done[0].page.id, !!selectedId); return setSent(done[0]); }
+    if (selectedId) closePage(); // several at once are best seen side by side
     toast.success(`Đã tải lên ${done.length} trang.`, { action: { label: "Sao chép link", onClick: () => copyText(done.map(({ page }) => `${page.name}\n${link(page)}`).join("\n\n"), `Đã sao chép ${done.length} link.`) } });
   }
   async function send(u: Upload): Promise<Sent | null> {
@@ -286,11 +304,9 @@ export default function MyPages({ me }: { me: Me }) {
     try {
       const r = await api<{ deleted: string[] }>("pages/xoa", { method: "POST", json: { ids } });
       const gone = new Set(r.deleted);
-      const order = visible.map((p) => p.id);
-      const next = order.slice(order.indexOf(ids[0])).concat(order).find((id) => !gone.has(id)) ?? null;
       setPages((ps) => ps.filter((p) => !gone.has(p.id)));
       setChecked(new Set());
-      if (selectedId && gone.has(selectedId)) { if (next && isDesktop()) openPage(next, true); else closePage(); }
+      if (selectedId && gone.has(selectedId)) closePage();
       const kept = ids.length - r.deleted.length; // pages taken down for a violation can't be deleted by their owner
       if (kept) toast.warning(`Đã xoá ${r.deleted.length} trang. ${kept} trang đã bị gỡ vì vi phạm nên không xoá được.`);
       else toast.success(one ? `Đã xoá “${one.name}”.` : `Đã xoá ${r.deleted.length} trang.`);
@@ -327,7 +343,9 @@ export default function MyPages({ me }: { me: Me }) {
       patch(p, { expiresAt }, expiresAt ? `Link hết hạn lúc ${fullDate(expiresAt)}.` : "Link không còn hạn dùng.",
         () => ({ label: "Hoàn tác", onClick: () => patch(p, { expiresAt: old }, "Đã trả lại hạn dùng cũ.") }));
     },
-    back: closePage,
+    back: leavePage,
+    previous: at > 0 ? () => openPage(visible[at - 1].id, true) : undefined,
+    next: at >= 0 && at < visible.length - 1 ? () => openPage(visible[at + 1].id, true) : undefined,
   });
 
   /* ---------- drag and drop: list side makes new pages, an open page gets its file replaced ---------- */
@@ -360,17 +378,10 @@ export default function MyPages({ me }: { me: Me }) {
 
   /* ---------- view ---------- */
   const empty = pagesQ.isSuccess && !pages.length && !uploads.length;
-  const allVisibleChecked = visible.length > 0 && visible.every((p) => checked.has(p.id));
   const toggle = (id: string) => setChecked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const selecting = checked.size > 0;
   const picker = (use: (list: Entry[]) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { const list = entriesFromList(e.target.files ?? []); e.target.value = ""; if (list.length) use(list); };
   const hidden = { type: "file", multiple: true, className: "sr-only", tabIndex: -1, "aria-hidden": true } as const;
-  const add = (
-    <div className="flex gap-2">
-      <Button className="flex-1" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
-      <Button variant="outline" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
-    </div>
-  );
   const folder = <button type="button" className="font-medium text-foreground underline underline-offset-3 hover:decoration-2" onClick={() => folderRef.current?.click()}>chọn cả thư mục</button>;
 
   return (
@@ -388,89 +399,90 @@ export default function MyPages({ me }: { me: Me }) {
               <h1 className="font-display text-[clamp(2.2rem,5vw,4.5rem)] leading-[1.18] font-light tracking-[-.06em]">Thả file vào,<br />gửi link đi</h1>
               <p className="mt-5 mb-7 max-w-[25rem] text-lg text-muted-foreground">Người nhận bấm link là xem được ngay trên trình duyệt, không cần tài khoản hay cài gì thêm.</p>
               <div className="flex flex-wrap gap-2.5">
-                <Button className="h-12 rounded-full text-base has-[>svg]:px-6" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
-                <Button variant="outline" className="h-12 rounded-full text-base has-[>svg]:px-6" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
+                <Button className="h-12 flex-1 rounded-full text-base has-[>svg]:px-4 sm:flex-none sm:has-[>svg]:px-6" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
+                <Button variant="outline" className="h-12 flex-1 rounded-full text-base has-[>svg]:px-4 sm:flex-none sm:has-[>svg]:px-6" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
               </div>
               <p className="mt-5 max-w-[25rem] text-sm text-muted-foreground pointer-coarse:hidden">Trang có ảnh, CSS, JS riêng thì thả cả thư mục, file .zip, hoặc {folder}: tất cả gộp vào một trang. Nhận cả JSON, ảnh và mã nguồn.</p>
             </div>
           </div>
-          {drop && <DropHint active icon={FilePlus2} title="Thả để tạo trang mới" />}
         </main>
       ) : (
-        <div className="grid min-h-0 md:grid-cols-[minmax(300px,380px)_1fr]">
-          <aside className={cn("relative flex min-h-0 flex-col border-r bg-card", selected && "hidden md:flex")} aria-label="Trang của bạn">
-            <div className="mb-3 border-b p-3">
-              {add}
-              <p className="mt-2 text-xs text-muted-foreground pointer-coarse:hidden">Hoặc thả, dán file vào đây, {folder}</p>
-            </div>
-
-            {pages.length > 0 && (selecting ? (
-              <div className="mx-3 mb-2.5 flex h-8 items-center gap-1.5 rounded-md bg-foreground px-1.5 text-background">
-                <Button variant="ghost" size="icon-xs" aria-label="Bỏ chọn" className="text-background hover:bg-background/15 hover:text-background" onClick={() => setChecked(new Set())}><X /></Button>
-                <span className="mr-auto text-[13px] font-medium tabular">Đã chọn {checked.size}</span>
-                <Button variant="ghost" size="xs" className="text-background hover:bg-background/15 hover:text-background" onClick={() => copyText(pages.filter((p) => checked.has(p.id)).map(link).join("\n"), `Đã sao chép ${checked.size} link.`)}><Copy />Sao chép link</Button>
-                <Button variant="destructive" size="xs" onClick={() => removeIds([...checked])}><Trash2 />Xoá</Button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-[1fr_auto_auto] gap-1.5 px-3 pb-2.5">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
-                  <Label htmlFor="q" className="sr-only">Tìm theo tên</Label>
-                  <Input id="q" ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trang" title="Phím tắt: /" className="h-8 pl-8 text-base md:text-[13px]" />
+        <div className="relative min-h-0">
+          <main aria-label="Trang của bạn" inert={!!selected} className={cn("h-full overflow-y-auto bg-background px-5 pb-28 md:px-10", selected && "invisible")}>
+            <div className="mx-auto max-w-[1600px]">
+              <header className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 pt-10 pb-8 md:pt-16 md:pb-10">
+                <div>
+                  <h1 className="font-display text-[clamp(2.1rem,4.6vw,4rem)] leading-[1.15] font-light tracking-[-.06em]">Trang của bạn</h1>
+                  <p className="mt-3 font-mono text-[13px] text-muted-foreground tabular">{num(pages.length)} trang, {size(used)} trên {size(me.limits.bytes)}</p>
                 </div>
-                <Select value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-                  <SelectTrigger size="sm" className="h-8 text-[13px]" aria-label="Lọc"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Tất cả</SelectItem><SelectItem value="attention">Cần chú ý</SelectItem>
-                    <SelectItem value="pass">Có mật khẩu</SelectItem><SelectItem value="expiry">Có hạn dùng</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-                  <SelectTrigger size="sm" className="h-8 text-[13px]" aria-label="Sắp xếp"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="new">Mới nhất</SelectItem><SelectItem value="old">Cũ nhất</SelectItem>
-                    <SelectItem value="name">Tên A–Z</SelectItem><SelectItem value="size">Lớn nhất</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ))}
-            {pages.length > 0 && (
-              <div className="flex items-center gap-2 px-4 pb-1.5 text-xs text-muted-foreground">
-                <Checkbox aria-label="Chọn tất cả trang đang hiện" checked={allVisibleChecked ? true : checked.size ? "indeterminate" : false}
-                  onCheckedChange={(v) => setChecked(v ? new Set(visible.map((p) => p.id)) : new Set())} />
-                <span className="tabular" aria-live="polite">{q || filter !== "all" ? `${visible.length} / ${pages.length} trang` : `${pages.length} trang`}</span>
-                {(q || filter !== "all") && <Button variant="link" size="xs" className="ml-auto h-auto p-0 text-xs" onClick={() => { setQ(""); setFilter("all"); }}>Xem tất cả</Button>}
-              </div>
-            )}
+                <div className="grid gap-3">
+                  <div className="flex flex-wrap gap-2.5">
+                    <Button className="h-12 flex-1 rounded-full text-base has-[>svg]:px-4 sm:flex-none sm:has-[>svg]:px-6" onClick={() => fileRef.current?.click()}><UploadIcon />Tải file lên</Button>
+                    <Button variant="outline" className="h-12 flex-1 rounded-full text-base has-[>svg]:px-4 sm:flex-none sm:has-[>svg]:px-6" onClick={() => pasteNew()}><ClipboardPaste />Dán nội dung</Button>
+                  </div>
+                  <p className="text-[13px] text-muted-foreground pointer-coarse:hidden">Hoặc thả file vào bất cứ đâu, {folder}</p>
+                </div>
+              </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto border-t" aria-busy={pagesQ.isPending}>
-              {uploads.map((u) => <UploadRow key={u.key} u={u} onRetry={() => send(u).then((r) => announce(r ? [r] : []))} onCancel={() => cancel(u)} />)}
-              {pagesQ.isPending ? <RowsSkeleton rows={4} />
-                : pagesQ.isError ? <ErrorState title="Không tải được danh sách trang" error={pagesQ.error} onRetry={() => pagesQ.refetch()} />
-                : pages.length > 0 && !visible.length ? (
-                  <EmptyState icon={Search} title="Không có trang nào khớp" action={<Button variant="outline" onClick={() => { setQ(""); setFilter("all"); }}>Xem tất cả {pages.length} trang</Button>}>
-                    {q ? `Không có trang nào tên “${q}”${filter !== "all" ? " trong bộ lọc này" : ""}.` : "Bộ lọc này chưa có trang nào."}
-                  </EmptyState>
-                ) : visible.map((p) => (
-                  <div key={p.id} aria-current={p.id === selectedId} className={cn("group flex items-center gap-1 border-b pr-1.5 [contain-intrinsic-size:auto_65px] [content-visibility:auto] hover:bg-background", p.id === selectedId && "bg-tint shadow-[inset_3px_0_0_var(--primary)] hover:bg-tint", checked.has(p.id) && "bg-accent")}>
-                    <Checkbox aria-label={`Chọn ${p.name}`} checked={checked.has(p.id)} onCheckedChange={() => toggle(p.id)}
-                      className={cn("ml-3 shrink-0 transition-opacity", !selecting && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")} />
-                    <button className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-2 text-left" onClick={() => { if (selecting) return toggle(p.id); openPage(p.id, isDesktop()); }}>
-                      <Thumb page={p} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold">{p.name}</span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <KindTag file={p.file} />
-                          <span className="tabular">{size(p.size)}</span>
-                          <span title={p.updatedAt ? `Thay file ${fullDate(p.updatedAt)}` : `Tải lên ${fullDate(p.createdAt)}`}>{ago(p.updatedAt || p.createdAt)}</span>
-                          {p.views > 0 && <span className="flex items-center gap-1 tabular" title={`${num(p.views)} lượt mở${p.lastViewAt ? `, gần nhất ${ago(p.lastViewAt)}` : ""}`}><Eye className="size-3" aria-hidden="true" />{num(p.views)}<span className="sr-only"> lượt mở</span></span>}
-                          <StatusBadges compact s={{ hidden: !!p.hidden, expiresAt: p.expiresAt, hasPass: p.hasPass, missingCount: p.missingCount }} />
-                        </span>
-                      </span>
-                    </button>
-                    <DropdownMenu>
+              {pages.length > 0 && (
+                <div className="sticky top-0 z-10 -mx-5 flex flex-wrap items-center gap-2 bg-background px-5 py-3 md:-mx-10 md:px-10">
+                  <div className="relative min-w-full flex-1 sm:min-w-40 md:max-w-sm">
+                    <Search className="pointer-events-none absolute top-3 left-4 size-4 text-muted-foreground" />
+                    <Label htmlFor="q" className="sr-only">Tìm theo tên</Label>
+                    <Input id="q" ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trang" title="Phím tắt: /" className="h-10 rounded-full pl-10 text-base md:text-sm" />
+                  </div>
+                  <Select value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+                    <SelectTrigger className="h-10! rounded-full px-4" aria-label="Lọc"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả</SelectItem><SelectItem value="attention">Cần chú ý</SelectItem>
+                      <SelectItem value="pass">Có mật khẩu</SelectItem><SelectItem value="expiry">Có hạn dùng</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+                    <SelectTrigger className="h-10! rounded-full px-4" aria-label="Sắp xếp"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="new">Mới nhất</SelectItem><SelectItem value="old">Cũ nhất</SelectItem>
+                      <SelectItem value="name">Tên A–Z</SelectItem><SelectItem value="size">Lớn nhất</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span className="text-[13px] text-muted-foreground tabular" aria-live="polite">{(q || filter !== "all") && `${visible.length} / ${pages.length} trang`}</span>
+                  {(q || filter !== "all") && <Button variant="link" size="xs" className="h-auto p-0 text-[13px]" onClick={() => { setQ(""); setFilter("all"); }}>Xem tất cả</Button>}
+                </div>
+              )}
+
+              {uploads.length > 0 && <div className="mt-4 divide-y overflow-hidden rounded-xl border bg-card">{uploads.map((u) => <UploadRow key={u.key} u={u} onRetry={() => send(u).then((r) => announce(r ? [r] : []))} onCancel={() => cancel(u)} />)}</div>}
+
+              <div className="pt-6">
+                {pagesQ.isPending ? <TilesSkeleton />
+                  : pagesQ.isError ? <ErrorState title="Không tải được danh sách trang" error={pagesQ.error} onRetry={() => pagesQ.refetch()} />
+                  : pages.length > 0 && !visible.length ? (
+                    <EmptyState icon={Search} title="Không có trang nào khớp" action={<Button variant="outline" className="rounded-full" onClick={() => { setQ(""); setFilter("all"); }}>Xem tất cả {pages.length} trang</Button>}>
+                      {q ? `Không có trang nào tên “${q}”${filter !== "all" ? " trong bộ lọc này" : ""}.` : "Bộ lọc này chưa có trang nào."}
+                    </EmptyState>
+                  ) : (
+                    <div ref={setGrid} className={TILES}>
+                      {visible.map((p) => (
+                        <article key={p.id} className="group relative min-w-0">
+                          <button data-open={p.id} aria-label={selecting ? `Chọn ${p.name}` : `Mở ${p.name}`} aria-pressed={selecting ? checked.has(p.id) : undefined}
+                            className={cn("block w-full rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring", checked.has(p.id) && "ring-2 ring-primary ring-offset-4 ring-offset-background")}
+                            onClick={() => (selecting ? toggle(p.id) : showPage(p))}><Sheet page={p} /></button>
+                          <Checkbox aria-label={`Chọn ${p.name}`} checked={checked.has(p.id)} onCheckedChange={() => toggle(p.id)}
+                            className={cn("absolute top-3 right-3 size-5 bg-background transition-opacity dark:bg-background", !selecting && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")} />
+                          <div className="mt-3.5 flex items-start gap-1">
+                            <div className="min-w-0 flex-1">
+                              <h2 className="truncate text-[15px] font-semibold" title={p.name}>{p.name}</h2>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground">
+                                <KindTag file={p.file} />
+                                <span title={p.updatedAt ? `Thay file ${fullDate(p.updatedAt)}` : `Tải lên ${fullDate(p.createdAt)}`}>{ago(p.updatedAt || p.createdAt)}</span>
+                                {sort === "size" && <span className="tabular">{size(p.size)}</span>}
+                                {p.views > 0 && <span className="flex items-center gap-1 tabular" title={`${num(p.views)} lượt mở${p.lastViewAt ? `, gần nhất ${ago(p.lastViewAt)}` : ""}`}><Eye className="size-3.5" aria-hidden="true" />{num(p.views)}<span className="sr-only"> lượt mở</span></span>}
+                                <StatusBadges compact s={{ hidden: !!p.hidden, expiresAt: p.expiresAt, hasPass: p.hasPass, missingCount: p.missingCount }} />
+                              </div>
+                            </div>
+                            <Button variant="ghost" size="icon-sm" aria-label={`Sao chép link ${p.name}`} title="Sao chép link" className="shrink-0 rounded-full text-muted-foreground" onClick={() => copyText(link(p))}><Link2 /></Button>
+                            <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác với ${p.name}`} className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"><MoreHorizontal /></Button>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác với ${p.name}`} className="rounded-full text-muted-foreground"><MoreHorizontal /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => copyText(link(p))}><Copy />Sao chép link</DropdownMenuItem>
@@ -482,24 +494,33 @@ export default function MyPages({ me }: { me: Me }) {
                         <DropdownMenuItem variant="destructive" disabled={!!p.hidden} onSelect={() => removeIds([p.id])}><Trash2 />Xoá trang</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </div>
-                ))}
-            </div>
-            {drop && <DropHint active={drop === "list"} icon={FilePlus2} title="Thả vào đây để tạo trang mới" />}
-          </aside>
-
-          <section ref={detailRef} aria-label="Chi tiết trang" className={cn("relative min-h-0 min-w-0", selected ? "fixed inset-0 z-20 bg-background md:relative md:z-auto" : "hidden md:block")}>
-            {selected ? (
-              <PageDetail page={selected} link={link(selected)} actions={actionsFor(selected)} replacing={replacing?.id === selected.id ? replacing : null} />
-            ) : (
-              <div className="grid h-full place-items-center bg-muted">
-                {pagesQ.isSuccess && pages.length > 0 && <EmptyState icon={Eye} title="Chọn một trang để xem">Bấm vào một trang ở danh sách bên trái.</EmptyState>}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
               </div>
-            )}
-            {drop && selected && !selected.hidden && <DropHint active={drop === "detail"} icon={RefreshCw} title="Thả vào đây để thay nội dung trang này" note="Link, mật khẩu và hạn dùng giữ nguyên" />}
-          </section>
+            </div>
+          </main>
+
+          {selecting && !selected && (
+            <div role="toolbar" aria-label="Trang đã chọn" className="absolute bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 animate-in items-center gap-1 rounded-full bg-foreground p-1.5 text-background duration-200 slide-in-from-bottom-4 fade-in">
+              <Button variant="ghost" size="icon-sm" aria-label="Bỏ chọn" className={BAR} onClick={() => setChecked(new Set())}><X /></Button>
+              <span className="px-1 text-sm font-medium tabular" aria-live="polite">{checked.size}<span className="hidden sm:inline"> đã chọn</span></span>
+              {visible.some((p) => !checked.has(p.id)) && <Button variant="ghost" size="sm" className={BAR} onClick={() => setChecked(new Set(visible.map((p) => p.id)))}>Chọn hết</Button>}
+              <Button variant="ghost" size="sm" className={BAR} onClick={() => copyText(pages.filter((p) => checked.has(p.id)).map(link).join("\n"), `Đã sao chép ${checked.size} link.`)}><Copy />Sao chép link</Button>
+              <Button variant="destructive" size="sm" className="rounded-full dark:bg-destructive dark:text-background dark:hover:bg-destructive/85" onClick={() => removeIds([...checked])}><Trash2 />Xoá</Button>
+            </div>
+          )}
+
+          {selected && (
+            <PageDetail page={selected} link={link(selected)} actions={actionsFor(selected)} replacing={replacing?.id === selected.id ? replacing : null} stageRef={detailRef}
+              stageHint={drop && !selected.hidden && <DropHint active={drop === "detail"} icon={RefreshCw} title="Thả vào đây để thay nội dung trang này" note="Link, mật khẩu và hạn dùng giữ nguyên" />}
+              panelHint={drop && <DropHint active={drop === "list"} icon={FilePlus2} title="Thả vào đây để tạo trang mới" />} />
+          )}
         </div>
       )}
+      {drop && !selected && <Suspense fallback={null}><DropScene /></Suspense>}
 
       <ShareDialog sent={sent} link={sent ? link(sent.page) : ""} onClose={() => setSent(null)} onPassword={(p) => { setSent(null); setPwFor(p); }} />
       <SourceDialog job={source} onClose={() => setSource(null)} />
@@ -509,10 +530,12 @@ export default function MyPages({ me }: { me: Me }) {
 }
 
 const Stage = lazy(() => import("@/components/Stage"));
+const DropScene = lazy(() => import("@/components/DropScene"));
+const BAR = "rounded-full text-background hover:bg-background/15 hover:text-background dark:hover:bg-background/15";
 
 function DropHint({ active, icon: Icon, title, note }: { active: boolean; icon: React.ElementType; title: string; note?: string }) {
   return (
-    <div className={cn("absolute inset-1.5 z-10 grid place-items-center rounded-lg border-2 border-dashed p-4 text-center transition-colors", active ? "border-primary bg-tint/95" : "border-input bg-card/85 text-muted-foreground")}>
+    <div className={cn("pointer-events-none absolute inset-1.5 z-10 grid place-items-center rounded-lg border-2 border-dashed p-4 text-center transition-colors", active ? "border-primary bg-tint/95" : "border-input bg-card/85 text-muted-foreground")}>
       <div><Icon className={cn("mx-auto mb-2 size-6", active && "text-primary")} /><p className="font-semibold">{title}</p>{note && <p className="text-sm text-muted-foreground">{note}</p>}</div>
     </div>
   );
@@ -521,7 +544,7 @@ function DropHint({ active, icon: Icon, title, note }: { active: boolean; icon: 
 function UploadRow({ u, onRetry, onCancel }: { u: Upload; onRetry: () => void; onCancel: () => void }) {
   const pct = Math.round((u.progress ?? 0) * 100);
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 border-b px-4 py-2.5">
+    <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 px-5 py-3">
       <span className="truncate text-sm font-medium">{u.name}</span>
       <span className="flex gap-1">
         {u.error && !u.fatal && <Button variant="outline" size="xs" onClick={onRetry}><RotateCw />Thử lại</Button>}
